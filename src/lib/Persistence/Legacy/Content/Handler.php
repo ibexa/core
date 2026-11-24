@@ -21,6 +21,7 @@ use Ibexa\Contracts\Core\Persistence\Content\Relation\CreateStruct as RelationCr
 use Ibexa\Contracts\Core\Persistence\Content\Type\Handler as ContentTypeHandler;
 use Ibexa\Contracts\Core\Persistence\Content\UpdateStruct;
 use Ibexa\Contracts\Core\Persistence\Content\VersionInfo;
+use Ibexa\Contracts\Core\Persistence\TransactionHandler;
 use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException;
 use Ibexa\Contracts\Core\Repository\Values\Content\RelationType;
@@ -30,6 +31,7 @@ use Ibexa\Core\Persistence\Legacy\Content\UrlAlias\Gateway as UrlAliasGateway;
 use Ibexa\Core\Persistence\Legacy\Content\UrlAlias\SlugConverter;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Throwable;
 
 /**
  * The Content Handler stores Content and ContentType objects.
@@ -94,6 +96,8 @@ class Handler implements BaseContentHandler
 
     protected LanguageHandler $languageHandler;
 
+    private readonly TransactionHandler $transactionHandler;
+
     /** @var LoggerInterface */
     private $logger;
 
@@ -120,6 +124,7 @@ class Handler implements BaseContentHandler
         ContentTypeHandler $contentTypeHandler,
         TreeHandler $treeHandler,
         LanguageHandler $languageHandler,
+        TransactionHandler $transactionHandler,
         ?LoggerInterface $logger = null
     ) {
         $this->contentGateway = $contentGateway;
@@ -131,6 +136,7 @@ class Handler implements BaseContentHandler
         $this->contentTypeHandler = $contentTypeHandler;
         $this->treeHandler = $treeHandler;
         $this->languageHandler = $languageHandler;
+        $this->transactionHandler = $transactionHandler;
         $this->logger = null !== $logger ? $logger : new NullLogger();
     }
 
@@ -281,12 +287,33 @@ class Handler implements BaseContentHandler
         ?string $languageCode = null,
         ?Context $context = null
     ) {
+        $this->transactionHandler->beginTransaction();
+        try {
+            $content = $this->doCreateDraftFromVersion($contentId, $srcVersion, $userId, $languageCode, $context);
+
+            $this->transactionHandler->commit();
+
+            return $content;
+        } catch (Throwable $e) {
+            $this->transactionHandler->rollback();
+            throw $e;
+        }
+    }
+
+    private function doCreateDraftFromVersion(
+        int $contentId,
+        int $srcVersion,
+        int $userId,
+        ?string $languageCode,
+        ?Context $context
+    ): Content {
+        $lastVersionNo = $this->contentGateway->getLastVersionNumberForUpdate($contentId);
         $content = $this->load($contentId, $srcVersion);
 
         // Create new version
         $content->versionInfo = $this->mapper->createVersionInfoForContent(
             $content,
-            $this->contentGateway->getLastVersionNumber($contentId) + 1,
+            $lastVersionNo + 1,
             $userId,
             $languageCode
         );
