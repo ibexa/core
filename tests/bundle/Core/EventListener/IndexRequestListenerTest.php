@@ -42,10 +42,7 @@ class IndexRequestListenerTest extends TestCase
 
         $this->indexRequestEventListener = new IndexRequestListener($this->configResolver);
 
-        $this->request = $this
-            ->getMockBuilder(Request::class)
-            ->onlyMethods(['getSession', 'hasSession'])
-            ->getMock();
+        $this->request = new Request();
 
         $this->httpKernel = self::createStub(HttpKernelInterface::class);
         $this->event = new RequestEvent(

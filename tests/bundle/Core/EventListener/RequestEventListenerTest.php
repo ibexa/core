@@ -54,10 +54,7 @@ class RequestEventListenerTest extends TestCase
 
         $this->requestEventListener = new RequestEventListener($this->configResolver, $this->router, 'foobar', $this->logger);
 
-        $this->request = $this
-            ->getMockBuilder(Request::class)
-            ->onlyMethods(['getSession', 'hasSession'])
-            ->getMock();
+        $this->request = new Request();
 
         $this->httpKernel = $this->createMock(HttpKernelInterface::class);
         $this->event = new RequestEvent(
