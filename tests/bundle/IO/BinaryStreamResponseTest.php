@@ -14,6 +14,7 @@ use Ibexa\Contracts\Core\Repository\Exceptions\InvalidArgumentException;
 use Ibexa\Core\IO\IOServiceInterface;
 use Ibexa\Core\IO\Values\BinaryFile;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -42,9 +43,7 @@ final class BinaryStreamResponseTest extends TestCase
         $binaryStreamResponse->sendContent();
     }
 
-    /**
-     * @dataProvider provideUnsatisfiableRanges
-     */
+    #[DataProvider('provideUnsatisfiableRanges')]
     public function testSendsEmptyBodyForUnsatisfiableRange(string $range): void
     {
         $request = new Request();
