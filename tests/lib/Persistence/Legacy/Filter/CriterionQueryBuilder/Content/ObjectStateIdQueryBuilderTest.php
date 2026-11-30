@@ -18,58 +18,55 @@ use Ibexa\Tests\Core\Persistence\Legacy\Filter\BaseCriterionVisitorQueryBuilderT
  */
 final class ObjectStateIdQueryBuilderTest extends BaseCriterionVisitorQueryBuilderTestCase
 {
-    private const OBJECT_STATE_SUBQUERY = 'content.id IN (SELECT osl.contentobject_id FROM ezcobj_state_link osl '
-        . 'WHERE osl.contentobject_state_id IN (:dcValue%d))';
-
     /**
      * @return iterable<string, array{FilteringCriterion, string, array<string, int[]>}>
      */
     public function getFilteringCriteriaQueryData(): iterable
     {
-        yield 'ObjectStateId IN (1, 2)' => [
-            new Criterion\ObjectStateId([1, 2]),
-            sprintf(self::OBJECT_STATE_SUBQUERY, 1),
-            ['dcValue1' => [1, 2]],
+        yield 'ObjectStateId IN (11, 12)' => [
+            new Criterion\ObjectStateId([11, 12]),
+            self::getObjectStateSubquery(1),
+            ['dcValue1' => [11, 12]],
         ];
 
-        yield 'ObjectStateId=1 AND ObjectStateId=5 (states of different groups)' => [
+        yield 'ObjectStateId=11 AND ObjectStateId=15 (states of different groups)' => [
             new Criterion\LogicalAnd([
-                new Criterion\ObjectStateId(1),
-                new Criterion\ObjectStateId(5),
+                new Criterion\ObjectStateId(11),
+                new Criterion\ObjectStateId(15),
             ]),
             sprintf(
                 '(%s) AND (%s)',
-                sprintf(self::OBJECT_STATE_SUBQUERY, 1),
-                sprintf(self::OBJECT_STATE_SUBQUERY, 2)
+                self::getObjectStateSubquery(1),
+                self::getObjectStateSubquery(2)
             ),
-            ['dcValue1' => [1], 'dcValue2' => [5]],
+            ['dcValue1' => [11], 'dcValue2' => [15]],
         ];
 
-        yield 'NOT ObjectStateId=1 (excludes content in state 1, regardless of its states in other groups)' => [
-            new Criterion\LogicalNot(new Criterion\ObjectStateId(1)),
-            sprintf('NOT (%s)', sprintf(self::OBJECT_STATE_SUBQUERY, 1)),
-            ['dcValue1' => [1]],
+        yield 'NOT ObjectStateId=11 (excludes content in state 11, regardless of its states in other groups)' => [
+            new Criterion\LogicalNot(new Criterion\ObjectStateId(11)),
+            sprintf('NOT (%s)', self::getObjectStateSubquery(1)),
+            ['dcValue1' => [11]],
         ];
 
         yield 'two policies with ObjectState limitations on two groups' => [
             new Criterion\LogicalOr([
                 new Criterion\LogicalAnd([
-                    new Criterion\ObjectStateId([1]),
-                    new Criterion\ObjectStateId([5]),
+                    new Criterion\ObjectStateId([11]),
+                    new Criterion\ObjectStateId([15]),
                 ]),
                 new Criterion\LogicalAnd([
-                    new Criterion\ObjectStateId([1]),
-                    new Criterion\ObjectStateId([6]),
+                    new Criterion\ObjectStateId([11]),
+                    new Criterion\ObjectStateId([16]),
                 ]),
             ]),
             sprintf(
                 '((%s) AND (%s)) OR ((%s) AND (%s))',
-                sprintf(self::OBJECT_STATE_SUBQUERY, 1),
-                sprintf(self::OBJECT_STATE_SUBQUERY, 2),
-                sprintf(self::OBJECT_STATE_SUBQUERY, 3),
-                sprintf(self::OBJECT_STATE_SUBQUERY, 4)
+                self::getObjectStateSubquery(1),
+                self::getObjectStateSubquery(2),
+                self::getObjectStateSubquery(3),
+                self::getObjectStateSubquery(4)
             ),
-            ['dcValue1' => [1], 'dcValue2' => [5], 'dcValue3' => [1], 'dcValue4' => [6]],
+            ['dcValue1' => [11], 'dcValue2' => [15], 'dcValue3' => [11], 'dcValue4' => [16]],
         ];
     }
 
@@ -78,10 +75,22 @@ final class ObjectStateIdQueryBuilderTest extends BaseCriterionVisitorQueryBuild
         $queryBuilder = $this->getQueryBuilder();
         $objectStateIdQueryBuilder = new ObjectStateIdQueryBuilder();
 
-        $objectStateIdQueryBuilder->buildQueryConstraint($queryBuilder, new Criterion\ObjectStateId(1));
-        $objectStateIdQueryBuilder->buildQueryConstraint($queryBuilder, new Criterion\ObjectStateId(5));
+        $objectStateIdQueryBuilder->buildQueryConstraint($queryBuilder, new Criterion\ObjectStateId(11));
+        $objectStateIdQueryBuilder->buildQueryConstraint($queryBuilder, new Criterion\ObjectStateId(15));
 
         self::assertSame([], $queryBuilder->getQueryPart('join'));
+    }
+
+    /**
+     * Builds the expected object state sub-select, bound to the `:dcValue<N>` query parameter.
+     */
+    private static function getObjectStateSubquery(int $parameterIndex): string
+    {
+        return sprintf(
+            'content.id IN (SELECT osl.contentobject_id FROM ezcobj_state_link osl '
+            . 'WHERE osl.contentobject_state_id IN (:dcValue%d))',
+            $parameterIndex
+        );
     }
 
     protected function getCriterionQueryBuilders(): iterable
