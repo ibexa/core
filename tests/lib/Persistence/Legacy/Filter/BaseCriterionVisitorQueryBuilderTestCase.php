@@ -78,7 +78,7 @@ abstract class BaseCriterionVisitorQueryBuilderTestCase extends TestCase
         );
     }
 
-    protected function getQueryBuilder(): FilteringQueryBuilder
+    final protected function getQueryBuilder(): FilteringQueryBuilder
     {
         $connectionMock = $this->createMock(Connection::class);
         $connectionMock
