@@ -253,12 +253,6 @@ jobs:
                 with:
                     fetch-depth: 0
 
-            -   name: Setup PHP Action
-                uses: shivammathur/setup-php@v2
-                with:
-                    php-version: ${{ matrix.php }}
-                    coverage: none
-
             -   name: Add solr dependency
                 run: |
                     VERSION=$(jq -r '.extra | ."branch-alias" | ."dev-main"' < composer.json)
