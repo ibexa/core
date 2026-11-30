@@ -27,6 +27,15 @@ final class LanguageServiceTest extends TestCase
         $languageService = $this->createLanguageService(['languages' => ['ger-DE']], $configResolver);
 
         self::assertSame('pol-PL', $languageService->getDefaultLanguageCode());
+        self::assertSame(['pol-PL', 'eng-GB'], $languageService->getConfiguredLanguageCodes());
+    }
+
+    public function testDeprecatedGetPrioritizedLanguageCodeListReturnsConfiguredLanguageCodes(): void
+    {
+        $configResolver = $this->createConfigResolver(['pol-PL', 'eng-GB']);
+
+        $languageService = $this->createLanguageService(['languages' => ['ger-DE']], $configResolver);
+
         self::assertSame(['pol-PL', 'eng-GB'], $languageService->getPrioritizedLanguageCodeList());
     }
 
@@ -91,7 +100,35 @@ final class LanguageServiceTest extends TestCase
     }
 
     /**
-     * @param list<string> $languageCodes
+     * @param array<string, mixed> $settings
+     * @param array<int, string> $configuredLanguageCodes
+     * @param list<string> $expectedLanguageCodes
+     */
+    #[DataProvider('provideForGetConfiguredLanguageCodes')]
+    public function testGetConfiguredLanguageCodes(
+        array $settings,
+        array $configuredLanguageCodes,
+        array $expectedLanguageCodes
+    ): void {
+        $languageService = $this->createLanguageService($settings, $this->createConfigResolver($configuredLanguageCodes));
+
+        self::assertSame($expectedLanguageCodes, $languageService->getConfiguredLanguageCodes());
+        self::assertSame($expectedLanguageCodes[0], $languageService->getDefaultLanguageCode());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, array<int, string>, list<string>}>
+     */
+    public static function provideForGetConfiguredLanguageCodes(): iterable
+    {
+        yield 'languages setting' => [['languages' => ['ger-DE']], ['pol-PL', 'eng-GB'], ['pol-PL', 'eng-GB']];
+        yield 'languages setting without sequential keys' => [[], [1 => 'pol-PL', 3 => 'eng-GB'], ['pol-PL', 'eng-GB']];
+        yield 'empty languages setting' => [['languages' => ['ger-DE', 'fre-FR']], [], ['ger-DE', 'fre-FR']];
+        yield 'empty languages setting and no languages in settings' => [[], [], ['eng-GB']];
+    }
+
+    /**
+     * @param array<int, string> $languageCodes
      */
     private function createConfigResolver(array $languageCodes): ConfigResolverInterface
     {

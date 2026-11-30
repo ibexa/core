@@ -545,6 +545,20 @@ class LanguageServiceTest extends BaseTestCase
     }
 
     /**
+     * Test for the getConfiguredLanguageCodes() method.
+     */
+    public function testGetConfiguredLanguageCodes(): void
+    {
+        $repository = $this->getRepository();
+        $languageService = $repository->getContentLanguageService();
+
+        $languageCodes = $languageService->getConfiguredLanguageCodes();
+
+        self::assertNotEmpty($languageCodes);
+        self::assertSame($languageService->getDefaultLanguageCode(), $languageCodes[0]);
+    }
+
+    /**
      * Test for the createLanguage() method.
      */
     #[Depends('testCreateLanguage')]
