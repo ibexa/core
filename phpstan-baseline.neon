@@ -1759,12 +1759,6 @@ parameters:
 			path: src/bundle/Core/EventListener/ViewControllerListener.php
 
 		-
-			message: '#^Property Ibexa\\Bundle\\Core\\EventListener\\ViewControllerListener\:\:\$eventDispatcher \(Symfony\\Component\\EventDispatcher\\EventDispatcher\) does not accept Symfony\\Component\\EventDispatcher\\EventDispatcherInterface\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: src/bundle/Core/EventListener/ViewControllerListener.php
-
-		-
 			message: '#^Property Ibexa\\Bundle\\Core\\EventListener\\ViewControllerListener\:\:\$logger is never read, only written\.$#'
 			identifier: property.onlyWritten
 			count: 1
@@ -30424,12 +30418,6 @@ parameters:
 			message: '#^Method Ibexa\\Tests\\Core\\MVC\\Symfony\\Routing\\RouteReferenceGeneratorTest\:\:testGenerate\(\) has parameter \$resource with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: tests/lib/MVC/Symfony/Routing/RouteReferenceGeneratorTest.php
-
-		-
-			message: '#^Parameter \#1 \$dispatcher of class Ibexa\\Core\\MVC\\Symfony\\Routing\\Generator\\RouteReferenceGenerator constructor expects Symfony\\Component\\EventDispatcher\\EventDispatcherInterface, PHPUnit\\Framework\\MockObject\\MockObject given\.$#'
-			identifier: argument.type
-			count: 4
 			path: tests/lib/MVC/Symfony/Routing/RouteReferenceGeneratorTest.php
 
 		-

@@ -11,8 +11,8 @@ use Ibexa\Core\MVC\Symfony\Event\RouteReferenceGenerationEvent;
 use Ibexa\Core\MVC\Symfony\MVCEvents;
 use Ibexa\Core\MVC\Symfony\RequestStackAware;
 use Ibexa\Core\MVC\Symfony\Routing\RouteReference;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 class RouteReferenceGenerator implements RouteReferenceGeneratorInterface
 {
