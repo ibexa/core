@@ -153,21 +153,8 @@ class URLAliasServiceTest extends BaseTest
 
     public function testLoadThrowsNotFoundExceptionForTranslationNotInPrioritizedLanguages(): void
     {
-        $repository = $this->getRepository();
-
-        $locationService = $repository->getLocationService();
-        $urlAliasService = $repository->getURLAliasService();
-
-        $location = $locationService->loadLocation($this->generateId('location', 12));
-
-        $this->createLanguage('nor-NO', 'Norwegian');
-        $createdUrlAlias = $urlAliasService->createUrlAlias(
-            $location,
-            '/My/Great-norwegian-site',
-            'nor-NO',
-            false,
-            false
-        );
+        $urlAliasService = $this->getRepository()->getURLAliasService();
+        $createdUrlAlias = $this->createNorwegianCustomUrlAlias();
 
         $this->expectException(NotFoundException::class);
 
@@ -176,28 +163,15 @@ class URLAliasServiceTest extends BaseTest
 
     public function testLoadWithShowAllTranslations(): void
     {
-        $repository = $this->getRepository();
-
-        $locationService = $repository->getLocationService();
-        $urlAliasService = $repository->getURLAliasService();
-
-        $location = $locationService->loadLocation($this->generateId('location', 12));
-
-        $this->createLanguage('nor-NO', 'Norwegian');
-        $createdUrlAlias = $urlAliasService->createUrlAlias(
-            $location,
-            '/My/Great-norwegian-site',
-            'nor-NO',
-            false,
-            false
-        );
+        $urlAliasService = $this->getRepository()->getURLAliasService();
+        $createdUrlAlias = $this->createNorwegianCustomUrlAlias();
 
         $loadedUrlAlias = $urlAliasService->load($createdUrlAlias->id, true);
 
         $this->assertUrlAliasPropertiesSame(
             [
                 'type' => URLAlias::LOCATION,
-                'destination' => $location->id,
+                'destination' => $this->generateId('location', 12),
                 'path' => '/My/Great-norwegian-site',
                 'languageCodes' => ['nor-NO'],
                 'alwaysAvailable' => false,
@@ -211,21 +185,8 @@ class URLAliasServiceTest extends BaseTest
 
     public function testLoadWithExplicitlyDisabledShowAllTranslationsOverridesConfiguredDefault(): void
     {
-        $repository = $this->getRepository();
-
-        $locationService = $repository->getLocationService();
-        $urlAliasService = $repository->getURLAliasService();
-
-        $location = $locationService->loadLocation($this->generateId('location', 12));
-
-        $this->createLanguage('nor-NO', 'Norwegian');
-        $createdUrlAlias = $urlAliasService->createUrlAlias(
-            $location,
-            '/My/Great-norwegian-site',
-            'nor-NO',
-            false,
-            false
-        );
+        $urlAliasService = $this->getRepository()->getURLAliasService();
+        $createdUrlAlias = $this->createNorwegianCustomUrlAlias();
 
         /** @var LanguageResolver $languageResolver */
         $languageResolver = $this->getSetupFactory()->getServiceContainer()->get(LanguageResolver::class);
@@ -1761,6 +1722,25 @@ class URLAliasServiceTest extends BaseTest
 
         $contentTypeService->updateContentTypeDraft($contentTypeDraft, $contentTypeUpdateStruct);
         $contentTypeService->publishContentTypeDraft($contentTypeDraft);
+    }
+
+    /**
+     * Creates a custom URL alias for Location 12 in a language outside the prioritized languages list.
+     */
+    private function createNorwegianCustomUrlAlias(): URLAlias
+    {
+        $repository = $this->getRepository();
+        $location = $repository->getLocationService()->loadLocation($this->generateId('location', 12));
+
+        $this->createLanguage('nor-NO', 'Norwegian');
+
+        return $repository->getURLAliasService()->createUrlAlias(
+            $location,
+            '/My/Great-norwegian-site',
+            'nor-NO',
+            false,
+            false
+        );
     }
 
     private function assertUrlAliasPropertiesSame(
