@@ -199,9 +199,14 @@ final class DoctrineDatabase extends Gateway
     public function loadRoles(int $status = Role::STATUS_DEFINED): array
     {
         $query = $this->getLoadRoleQueryBuilder();
-        $query->where(
-            $this->buildRoleDraftQueryConstraint($status, $query)
-        );
+        $query
+            ->where(
+                $this->buildRoleDraftQueryConstraint($status, $query)
+            )
+            ->orderBy('r.id', 'ASC')
+            ->addOrderBy('p.id', 'ASC')
+            ->addOrderBy('l.identifier', 'ASC')
+            ->addOrderBy('v.value', 'ASC');
 
         return $query->executeQuery()->fetchAllAssociative();
     }
