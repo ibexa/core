@@ -23,7 +23,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(SchemaBuilderTablesSchemaListener::class)]
 final class SchemaBuilderTablesSchemaListenerTest extends IbexaKernelTestCase
 {
-    private const MIGRATIONS_TABLE = 'doctrine_migration_versions';
+    private const MIGRATIONS_TABLES = ['doctrine_migration_versions', 'ibexa_doctrine_migration_versions'];
 
     protected static function getKernelClass(): string
     {
@@ -41,14 +41,15 @@ final class SchemaBuilderTablesSchemaListenerTest extends IbexaKernelTestCase
 
         // SQLite alters a table by copying it to a __temp__ table, dropping and re-creating it:
         // that is not a lost table.
-        // Doctrine Migrations' own metadata table is in no schema and is no ORM entity. In real
-        // doctrine:schema:update / doctrine:schema:validate runs DoctrineMigrationsBundle's
-        // SchemaFilterListener hides it, but SchemaTool is used directly here, outside a console
-        // command, so that listener is not active.
+        // Doctrine Migrations' metadata tables (the application's and the one ibexa/doctrine-migrations
+        // records Ibexa migrations in) are in no schema and are no ORM entities, so they are not
+        // the legacy tables this test is about. In real doctrine:schema:update / doctrine:schema:validate
+        // runs DoctrineMigrationsBundle's SchemaFilterListener hides the application's table, but
+        // SchemaTool is used directly here, outside a console command, so that listener is not active.
         $dropped = $created = [];
         foreach ($sql as $statement) {
             if (preg_match('/^DROP TABLE (\S+)/', $statement, $matches) === 1) {
-                if (!str_starts_with($matches[1], '__temp__') && $matches[1] !== self::MIGRATIONS_TABLE) {
+                if (!str_starts_with($matches[1], '__temp__') && !in_array($matches[1], self::MIGRATIONS_TABLES, true)) {
                     $dropped[] = $matches[1];
                 }
             } elseif (preg_match('/^CREATE TABLE (\S+)/', $statement, $matches) === 1) {
