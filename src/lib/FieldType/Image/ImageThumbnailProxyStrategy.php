@@ -51,18 +51,36 @@ final class ImageThumbnailProxyStrategy implements FieldTypeBasedThumbnailStrate
             $wrappedObject = $this->imageThumbnailStrategy->getThumbnail($field, $versionInfo);
 
             if ($wrappedObject === null) {
-                throw new RuntimeException(sprintf(
-                    'Failed to prepare thumbnail for field type "%s" (ID: %s) using "%s" strategy.',
-                    $field->getId(),
-                    $field->getFieldTypeIdentifier(),
-                    get_debug_type($this->imageThumbnailStrategy),
-                ));
+                throw new RuntimeException($this->buildFailureMessage($field, $versionInfo));
             }
 
             return true;
         };
 
         return $this->proxyGenerator->createProxy(Thumbnail::class, $initializer);
+    }
+
+    private function buildFailureMessage(
+        Field $field,
+        ?VersionInfo $versionInfo
+    ): string {
+        $contentDetails = '';
+        if ($versionInfo !== null) {
+            $contentDetails = sprintf(
+                ' of content ID %d, version %d',
+                $versionInfo->getContentInfo()->getId(),
+                $versionInfo->getVersionNo(),
+            );
+        }
+
+        return sprintf(
+            'Failed to prepare thumbnail for field "%s" (ID: %s, field type: %s, language: %s)%s.',
+            $field->getFieldDefinitionIdentifier(),
+            $field->getId(),
+            $field->getFieldTypeIdentifier(),
+            $field->getLanguageCode(),
+            $contentDetails,
+        );
     }
 }
 
