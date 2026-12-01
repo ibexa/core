@@ -61,10 +61,13 @@ final class LocationExtensionTest extends RepositoryTestCase
 
         // a second, readable Location for a Content item whose main Location stays out of reach
         $readableParent = $this->createFolder(['eng-GB' => 'Readable parent']);
+        $readableParentLocationId = $readableParent->getContentInfo()->getMainLocationId();
+        self::assertNotNull($readableParentLocationId);
+
         $content = $this->createFolder(['eng-GB' => 'Shared'], $childLocation->getId());
         $secondLocation = $locationService->createLocation(
             $content->getContentInfo(),
-            $locationService->newLocationCreateStruct($readableParent->getContentInfo()->getMainLocationId())
+            $locationService->newLocationCreateStruct($readableParentLocationId)
         );
 
         $permissionResolver = $this->getIbexaTestCore()->getPermissionResolver();
