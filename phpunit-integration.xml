@@ -42,6 +42,7 @@
             <file>tests/integration/Core/Repository/Permission/PermissionResolverResetTest.php</file>
             <file>tests/integration/Core/MVC/Symfony/SiteAccess/RouterResetTest.php</file>
             <file>tests/integration/Core/MVC/Symfony/SiteAccess/SiteAccessServiceResetTest.php</file>
+            <file>tests/integration/Core/MVC/Symfony/Templating/Twig/Extension/LocationExtensionTest.php</file>
         </testsuite>
     </testsuites>
     <extensions>
