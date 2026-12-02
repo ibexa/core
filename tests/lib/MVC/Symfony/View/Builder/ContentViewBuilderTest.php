@@ -51,7 +51,7 @@ class ContentViewBuilderTest extends TestCase
     private $contentInfoLocationLoader;
 
     /** @var LocationResolver&MockObject */
-    private $locationResolver;
+    private LocationResolver $locationResolver;
 
     /** @var ContentViewBuilder|MockObject */
     private $contentViewBuilder;
