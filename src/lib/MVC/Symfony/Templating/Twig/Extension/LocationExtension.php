@@ -8,7 +8,8 @@ declare(strict_types=1);
 
 namespace Ibexa\Core\MVC\Symfony\Templating\Twig\Extension;
 
-use Ibexa\Contracts\Core\Repository\Exceptions\Exception as RepositoryException;
+use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException;
+use Ibexa\Contracts\Core\Repository\Exceptions\ForbiddenException;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException;
 use Ibexa\Contracts\Core\Repository\Exceptions\UnauthorizedException;
 use Ibexa\Contracts\Core\Repository\Values\Content\ContentInfo;
@@ -51,7 +52,7 @@ final class LocationExtension extends AbstractExtension
     {
         try {
             return $this->locationResolver->resolveLocation($contentInfo);
-        } catch (RepositoryException $e) {
+        } catch (NotFoundException | ForbiddenException | BadStateException | UnauthorizedException $e) {
             return null;
         }
     }
