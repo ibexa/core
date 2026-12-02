@@ -53,7 +53,7 @@ final class ImageThumbnailProxyStrategy implements FieldTypeBasedThumbnailStrate
             $wrappedObject = $this->imageThumbnailStrategy->getThumbnail($field, $versionInfo);
 
             if ($wrappedObject === null) {
-                throw new RuntimeException($this->buildFailureMessage($field, $versionInfo));
+                throw new RuntimeException(self::buildFailureMessage($field, $versionInfo));
             }
 
             return true;
@@ -62,7 +62,7 @@ final class ImageThumbnailProxyStrategy implements FieldTypeBasedThumbnailStrate
         return $this->proxyGenerator->createProxy(Thumbnail::class, $initializer);
     }
 
-    private function buildFailureMessage(
+    private static function buildFailureMessage(
         Field $field,
         ?VersionInfo $versionInfo
     ): string {
@@ -72,7 +72,7 @@ final class ImageThumbnailProxyStrategy implements FieldTypeBasedThumbnailStrate
             $contentDetails = sprintf(
                 ' of content ID %d%s, version %d',
                 $contentInfo->getId(),
-                $this->buildContentTypeDetails($contentInfo),
+                self::buildContentTypeDetails($contentInfo),
                 $versionInfo->getVersionNo(),
             );
         }
@@ -87,7 +87,7 @@ final class ImageThumbnailProxyStrategy implements FieldTypeBasedThumbnailStrate
         );
     }
 
-    private function buildContentTypeDetails(ContentInfo $contentInfo): string
+    private static function buildContentTypeDetails(ContentInfo $contentInfo): string
     {
         try {
             return sprintf(' (content type: %s)', $contentInfo->getContentType()->getIdentifier());
