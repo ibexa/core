@@ -27,7 +27,7 @@ final class LocationExtensionTest extends TestCase
     private const CONTENT_ID = 42;
 
     /** @var LocationResolver&MockObject */
-    private $locationResolver;
+    private LocationResolver $locationResolver;
 
     private LocationExtension $extension;
 
