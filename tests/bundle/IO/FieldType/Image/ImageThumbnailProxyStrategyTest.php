@@ -10,11 +10,14 @@ namespace Ibexa\Tests\Bundle\IO\FieldType\Image;
 use Ibexa\Contracts\Core\Repository\Values\Content\ContentInfo;
 use Ibexa\Contracts\Core\Repository\Values\Content\Field;
 use Ibexa\Contracts\Core\Repository\Values\Content\VersionInfo;
+use Ibexa\Contracts\Core\Repository\Values\ContentType\ContentType;
+use Ibexa\Core\Base\Exceptions\NotFoundException;
 use Ibexa\Core\FieldType\Image\ImageThumbnailProxyStrategy;
 use Ibexa\Core\FieldType\Image\ImageThumbnailStrategy;
 use Ibexa\Core\Repository\ProxyFactory\ProxyGenerator;
 use Ibexa\Core\Repository\ProxyFactory\ProxyGeneratorInterface;
 use Ibexa\Core\Repository\Values\Content\VersionInfo as CoreVersionInfo;
+use Ibexa\Core\Repository\Values\ContentType\ContentType as CoreContentType;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -46,6 +49,55 @@ final class ImageThumbnailProxyStrategyTest extends TestCase
         ?VersionInfo $versionInfo,
         string $expectedMessage
     ): void {
+        $this->assertThumbnailInitializationFails($versionInfo, $expectedMessage);
+    }
+
+    /**
+     * @return iterable<string, array{?VersionInfo, string}>
+     */
+    public static function provideForGetThumbnailThrowsExceptionIfWrappedObjectIsNull(): iterable
+    {
+        yield 'with version info' => [
+            self::createVersionInfo(new CoreContentType(['identifier' => 'image'])),
+            'Failed to prepare thumbnail for field "image" (ID: 449, field type: ezimage, language: eng-GB)'
+            . ' of content ID 142 (content type: image), version 4.',
+        ];
+
+        yield 'without version info' => [
+            null,
+            'Failed to prepare thumbnail for field "image" (ID: 449, field type: ezimage, language: eng-GB).',
+        ];
+    }
+
+    public function testGetThumbnailExceptionOmitsContentTypeIfItCannotBeLoaded(): void
+    {
+        $contentType = $this->createStub(ContentType::class);
+        $contentType
+            ->method('getIdentifier')
+            ->willThrowException(new NotFoundException('ContentType', 5));
+
+        $this->assertThumbnailInitializationFails(
+            self::createVersionInfo($contentType),
+            'Failed to prepare thumbnail for field "image" (ID: 449, field type: ezimage, language: eng-GB)'
+            . ' of content ID 142, version 4.',
+        );
+    }
+
+    private static function createVersionInfo(ContentType $contentType): VersionInfo
+    {
+        return new CoreVersionInfo([
+            'versionNo' => 4,
+            'contentInfo' => new ContentInfo([
+                'id' => 142,
+                'contentType' => $contentType,
+            ]),
+        ]);
+    }
+
+    private function assertThumbnailInitializationFails(
+        ?VersionInfo $versionInfo,
+        string $expectedMessage
+    ): void {
         $field = new Field([
             'id' => 449,
             'fieldDefIdentifier' => 'image',
@@ -67,25 +119,5 @@ final class ImageThumbnailProxyStrategyTest extends TestCase
         // Initialize proxy
         // @phpstan-ignore expr.resultUnused
         $thumbnail->mimeType;
-    }
-
-    /**
-     * @return iterable<string, array{?VersionInfo, string}>
-     */
-    public static function provideForGetThumbnailThrowsExceptionIfWrappedObjectIsNull(): iterable
-    {
-        yield 'with version info' => [
-            new CoreVersionInfo([
-                'versionNo' => 4,
-                'contentInfo' => new ContentInfo(['id' => 142]),
-            ]),
-            'Failed to prepare thumbnail for field "image" (ID: 449, field type: ezimage, language: eng-GB)'
-            . ' of content ID 142, version 4.',
-        ];
-
-        yield 'without version info' => [
-            null,
-            'Failed to prepare thumbnail for field "image" (ID: 449, field type: ezimage, language: eng-GB).',
-        ];
     }
 }

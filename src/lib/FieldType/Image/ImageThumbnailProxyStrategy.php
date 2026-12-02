@@ -8,7 +8,9 @@ declare(strict_types=1);
 
 namespace Ibexa\Core\FieldType\Image;
 
+use Exception;
 use Ibexa\Contracts\Core\Repository\Strategy\ContentThumbnail\Field\FieldTypeBasedThumbnailStrategy;
+use Ibexa\Contracts\Core\Repository\Values\Content\ContentInfo;
 use Ibexa\Contracts\Core\Repository\Values\Content\Field;
 use Ibexa\Contracts\Core\Repository\Values\Content\Thumbnail;
 use Ibexa\Contracts\Core\Repository\Values\Content\VersionInfo;
@@ -66,9 +68,11 @@ final class ImageThumbnailProxyStrategy implements FieldTypeBasedThumbnailStrate
     ): string {
         $contentDetails = '';
         if ($versionInfo !== null) {
+            $contentInfo = $versionInfo->getContentInfo();
             $contentDetails = sprintf(
-                ' of content ID %d, version %d',
-                $versionInfo->getContentInfo()->getId(),
+                ' of content ID %d%s, version %d',
+                $contentInfo->getId(),
+                $this->buildContentTypeDetails($contentInfo),
                 $versionInfo->getVersionNo(),
             );
         }
@@ -81,6 +85,15 @@ final class ImageThumbnailProxyStrategy implements FieldTypeBasedThumbnailStrate
             $field->getLanguageCode(),
             $contentDetails,
         );
+    }
+
+    private function buildContentTypeDetails(ContentInfo $contentInfo): string
+    {
+        try {
+            return sprintf(' (content type: %s)', $contentInfo->getContentType()->getIdentifier());
+        } catch (Exception $e) {
+            return '';
+        }
     }
 }
 
