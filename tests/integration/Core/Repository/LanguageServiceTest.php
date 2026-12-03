@@ -552,10 +552,7 @@ class LanguageServiceTest extends BaseTestCase
         $repository = $this->getRepository();
         $languageService = $repository->getContentLanguageService();
 
-        $languageCodes = $languageService->getConfiguredLanguageCodes();
-
-        self::assertNotEmpty($languageCodes);
-        self::assertSame($languageService->getDefaultLanguageCode(), $languageCodes[0]);
+        self::assertSame(['eng-GB', 'eng-US', 'ger-DE'], $languageService->getConfiguredLanguageCodes());
     }
 
     /**

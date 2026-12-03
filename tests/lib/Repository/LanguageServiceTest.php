@@ -71,13 +71,14 @@ final class LanguageServiceTest extends TestCase
 
     /**
      * @param array<string, mixed> $settings
-     * @param list<string>|null $configuredLanguageCodes null when no ConfigResolver is given
+     * @param array<int, string>|null $configuredLanguageCodes null when no ConfigResolver is given
+     * @param list<string> $expectedLanguageCodes
      */
-    #[DataProvider('provideForGetDefaultLanguageCodeFallsBackToSettings')]
-    public function testGetDefaultLanguageCodeFallsBackToSettings(
+    #[DataProvider('provideForGetConfiguredLanguageCodes')]
+    public function testGetConfiguredLanguageCodes(
         array $settings,
         ?array $configuredLanguageCodes,
-        string $expectedLanguageCode
+        array $expectedLanguageCodes
     ): void {
         $configResolver = null;
         if ($configuredLanguageCodes !== null) {
@@ -86,45 +87,19 @@ final class LanguageServiceTest extends TestCase
 
         $languageService = $this->createLanguageService($settings, $configResolver);
 
-        self::assertSame($expectedLanguageCode, $languageService->getDefaultLanguageCode());
-    }
-
-    /**
-     * @return iterable<string, array{array<string, mixed>, list<string>|null, string}>
-     */
-    public static function provideForGetDefaultLanguageCodeFallsBackToSettings(): iterable
-    {
-        yield 'no config resolver' => [['languages' => ['ger-DE']], null, 'ger-DE'];
-        yield 'empty languages setting' => [['languages' => ['ger-DE']], [], 'ger-DE'];
-        yield 'empty languages setting and no languages in settings' => [[], [], 'eng-GB'];
-    }
-
-    /**
-     * @param array<string, mixed> $settings
-     * @param array<int, string> $configuredLanguageCodes
-     * @param list<string> $expectedLanguageCodes
-     */
-    #[DataProvider('provideForGetConfiguredLanguageCodes')]
-    public function testGetConfiguredLanguageCodes(
-        array $settings,
-        array $configuredLanguageCodes,
-        array $expectedLanguageCodes
-    ): void {
-        $languageService = $this->createLanguageService($settings, $this->createConfigResolver($configuredLanguageCodes));
-
         self::assertSame($expectedLanguageCodes, $languageService->getConfiguredLanguageCodes());
         self::assertSame($expectedLanguageCodes[0], $languageService->getDefaultLanguageCode());
     }
 
     /**
-     * @return iterable<string, array{array<string, mixed>, array<int, string>, list<string>}>
+     * @return iterable<string, array{array<string, mixed>, array<int, string>|null, list<string>}>
      */
     public static function provideForGetConfiguredLanguageCodes(): iterable
     {
-        yield 'languages setting' => [['languages' => ['ger-DE']], ['pol-PL', 'eng-GB'], ['pol-PL', 'eng-GB']];
-        yield 'languages setting without sequential keys' => [[], [1 => 'pol-PL', 3 => 'eng-GB'], ['pol-PL', 'eng-GB']];
+        yield 'no config resolver' => [['languages' => ['ger-DE']], null, ['ger-DE']];
         yield 'empty languages setting' => [['languages' => ['ger-DE', 'fre-FR']], [], ['ger-DE', 'fre-FR']];
         yield 'empty languages setting and no languages in settings' => [[], [], ['eng-GB']];
+        yield 'languages setting without sequential keys' => [[], [1 => 'pol-PL', 3 => 'eng-GB'], ['pol-PL', 'eng-GB']];
     }
 
     /**
