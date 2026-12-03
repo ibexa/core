@@ -9,77 +9,86 @@ namespace Ibexa\Tests\Core\Helper;
 
 use Ibexa\Contracts\Core\Repository\Values\Content\Content as APIContent;
 use Ibexa\Contracts\Core\Repository\Values\Content\Location as APILocation;
+use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
 use Ibexa\Core\Helper\ContentPreviewHelper;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
+use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessProviderInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessRouterInterface;
-use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
-use PHPUnit\Framework\MockObject\MockObject;
+use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessService;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 
-class ContentPreviewHelperTest extends TestCase
+#[CoversClass(ContentPreviewHelper::class)]
+final class ContentPreviewHelperTest extends TestCase
 {
-    /** @var MockObject */
-    private $siteAccessService;
+    private SiteAccess $originalSiteAccess;
 
-    /** @var MockObject */
-    private $siteAccessRouter;
+    private SiteAccessService $siteAccessService;
 
-    /** @var ContentPreviewHelper */
-    private $previewHelper;
+    private ContentPreviewHelper $previewHelper;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->siteAccessService = $this->createMock(SiteAccessServiceInterface::class);
-        $this->siteAccessRouter = $this->createMock(SiteAccessRouterInterface::class);
-        $this->previewHelper = new ContentPreviewHelper($this->siteAccessRouter, $this->siteAccessService);
+        $this->originalSiteAccess = new SiteAccess('admin');
+        $this->siteAccessService = new SiteAccessService(
+            self::createStub(SiteAccessProviderInterface::class),
+            self::createStub(ConfigResolverInterface::class),
+            new EventDispatcher(),
+            $this->originalSiteAccess
+        );
+        $siteAccessRouter = self::createStub(SiteAccessRouterInterface::class);
+        $siteAccessRouter
+            ->method('matchByName')
+            ->willReturnCallback(static fn (string $name): SiteAccess => new SiteAccess($name));
+        $this->previewHelper = new ContentPreviewHelper($siteAccessRouter, $this->siteAccessService);
     }
 
     public function testChangeConfigScope(): void
     {
-        $newSiteAccessName = 'test';
-        $newSiteAccess = new SiteAccess($newSiteAccessName);
+        $previewSiteAccess = $this->previewHelper->changeConfigScope('site');
 
-        $this->siteAccessRouter
-            ->expects($this->once())
-            ->method('matchByName')
-            ->with(self::equalTo($newSiteAccessName))
-            ->willReturn($newSiteAccess);
-
-        $this->siteAccessService
-            ->expects($this->once())
-            ->method('changeSiteAccess')
-            ->with($newSiteAccess)
-            ->willReturn($newSiteAccess);
-
-        self::assertEquals(
-            $newSiteAccess,
-            $this->previewHelper->changeConfigScope($newSiteAccessName)
-        );
+        self::assertSame('site', $previewSiteAccess->name);
+        self::assertSame($previewSiteAccess, $this->siteAccessService->getCurrent());
     }
 
     public function testRestoreConfigScope(): void
     {
-        $originalSiteAccess = new SiteAccess('foo', 'bar');
-        $this->siteAccessService
-            ->expects($this->once())
-            ->method('restoreSiteAccess')
-            ->willReturn($originalSiteAccess);
+        $this->previewHelper->changeConfigScope('site');
 
-        self::assertEquals(
-            $originalSiteAccess,
-            $this->previewHelper->restoreConfigScope()
-        );
+        self::assertSame($this->originalSiteAccess, $this->previewHelper->restoreConfigScope());
+        self::assertSame($this->originalSiteAccess, $this->siteAccessService->getCurrent());
     }
 
-    public function testGetOriginalSiteAccess(): void
+    public function testRestoreConfigScopeWithoutChangingItKeepsCurrentSiteAccess(): void
     {
-        $originalSiteAccess = new SiteAccess('foo', 'bar');
-        $this->siteAccessService
-            ->method('getCurrent')
-            ->willReturn($originalSiteAccess);
+        $siteAccess = $this->siteAccessService->changeSiteAccess(new SiteAccess('site'));
 
-        self::assertSame($originalSiteAccess, $this->previewHelper->getOriginalSiteAccess());
+        self::assertSame($siteAccess, $this->previewHelper->restoreConfigScope());
+        self::assertSame($siteAccess, $this->siteAccessService->getCurrent());
+    }
+
+    public function testRestoreConfigScopeDoesNotRestoreSiteAccessChangedByOthers(): void
+    {
+        $this->previewHelper->changeConfigScope('site');
+        $siteAccess = $this->siteAccessService->changeSiteAccess(new SiteAccess('fragment'));
+
+        self::assertSame($siteAccess, $this->previewHelper->restoreConfigScope());
+        self::assertSame($siteAccess, $this->siteAccessService->getCurrent());
+    }
+
+    public function testGetOriginalSiteAccessReturnsCurrentSiteAccessWhenPreviewIsNotActive(): void
+    {
+        self::assertSame($this->originalSiteAccess, $this->previewHelper->getOriginalSiteAccess());
+    }
+
+    public function testGetOriginalSiteAccessReturnsSiteAccessCurrentWhenPreviewWasActivated(): void
+    {
+        $this->previewHelper->setPreviewActive(true);
+        $this->previewHelper->changeConfigScope('site');
+
+        self::assertSame($this->originalSiteAccess, $this->previewHelper->getOriginalSiteAccess());
     }
 
     public function testPreviewActive(): void

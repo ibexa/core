@@ -15,9 +15,10 @@ use Ibexa\Core\MVC\Symfony\Event\PostSiteAccessMatchEvent;
 use Ibexa\Core\MVC\Symfony\Event\ScopeChangeEvent;
 use Ibexa\Core\MVC\Symfony\MVCEvents;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Throwable;
 use WeakMap;
 
 use function iterator_to_array;
@@ -144,7 +145,14 @@ class SiteAccessService implements SiteAccessServiceInterface, EventSubscriberIn
     public function changeSiteAccess(SiteAccess $siteAccess): SiteAccess
     {
         $this->siteAccessStack[] = $siteAccess;
-        $this->dispatchScopeChangeEvent($siteAccess, MVCEvents::CONFIG_SCOPE_CHANGE);
+        try {
+            $this->dispatchScopeChangeEvent($siteAccess, MVCEvents::CONFIG_SCOPE_CHANGE);
+        } catch (Throwable $exception) {
+            array_pop($this->siteAccessStack);
+            $this->dispatchScopeRestoreEvent();
+
+            throw $exception;
+        }
 
         return $siteAccess;
     }
@@ -152,12 +160,8 @@ class SiteAccessService implements SiteAccessServiceInterface, EventSubscriberIn
     public function restoreSiteAccess(): ?SiteAccess
     {
         $this->popSiteAccessStack();
-        $siteAccess = $this->getCurrent();
-        if ($siteAccess !== null) {
-            $this->dispatchScopeChangeEvent($siteAccess, MVCEvents::CONFIG_SCOPE_RESTORE);
-        }
 
-        return $siteAccess;
+        return $this->dispatchScopeRestoreEvent();
     }
 
     public function getSiteAccessesRelation(?SiteAccess $siteAccess = null): array
@@ -204,6 +208,16 @@ class SiteAccessService implements SiteAccessServiceInterface, EventSubscriberIn
         if (count($this->siteAccessStack) > 1) {
             array_pop($this->siteAccessStack);
         }
+    }
+
+    private function dispatchScopeRestoreEvent(): ?SiteAccess
+    {
+        $siteAccess = $this->getCurrent();
+        if ($siteAccess !== null) {
+            $this->dispatchScopeChangeEvent($siteAccess, MVCEvents::CONFIG_SCOPE_RESTORE);
+        }
+
+        return $siteAccess;
     }
 
     private function dispatchScopeChangeEvent(

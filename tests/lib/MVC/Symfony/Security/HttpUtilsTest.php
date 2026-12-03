@@ -157,7 +157,7 @@ class HttpUtilsTest extends TestCase
 
     private function createSiteAccessServiceReturning(SiteAccess $siteAccess): SiteAccessServiceInterface
     {
-        $siteAccessService = $this->createMock(SiteAccessServiceInterface::class);
+        $siteAccessService = self::createStub(SiteAccessServiceInterface::class);
         $siteAccessService->method('getCurrent')->willReturn($siteAccess);
 
         return $siteAccessService;

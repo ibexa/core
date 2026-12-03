@@ -10,6 +10,7 @@ namespace Ibexa\Tests\Core\MVC\Symfony\EventListener;
 
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
 use Ibexa\Core\MVC\Symfony\Event\PostSiteAccessMatchEvent;
+use Ibexa\Core\MVC\Symfony\Event\ScopeChangeEvent;
 use Ibexa\Core\MVC\Symfony\EventListener\SiteAccessMatchListener;
 use Ibexa\Core\MVC\Symfony\EventListener\SiteAccessRestoreListener;
 use Ibexa\Core\MVC\Symfony\MVCEvents;
@@ -125,6 +126,31 @@ final class SiteAccessSubRequestStackTest extends TestCase
         }
 
         $this->finishSubRequest($subRequest);
+        self::assertSame($previewSiteAccess, $this->siteAccessService->getCurrent());
+    }
+
+    public function testSubRequestForTheCurrentSiteAccessDoesNotChangeConfigScope(): void
+    {
+        $previewSiteAccess = $this->startPreviewInMainRequest();
+        $subRequest = $this->createRequest(new SiteAccess($previewSiteAccess->name, 'uri:element'));
+
+        $scopeEvents = [];
+        foreach ([MVCEvents::CONFIG_SCOPE_CHANGE, MVCEvents::CONFIG_SCOPE_RESTORE] as $eventName) {
+            $this->eventDispatcher->addListener(
+                $eventName,
+                static function (
+                    ScopeChangeEvent $event,
+                    string $eventName
+                ) use (&$scopeEvents): void {
+                    $scopeEvents[] = $eventName;
+                }
+            );
+        }
+
+        $this->handleSubRequest($subRequest);
+        $this->finishSubRequest($subRequest);
+
+        self::assertSame([], $scopeEvents);
         self::assertSame($previewSiteAccess, $this->siteAccessService->getCurrent());
     }
 

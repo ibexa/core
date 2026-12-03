@@ -33,7 +33,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
@@ -45,6 +44,7 @@ use Symfony\Component\Serializer\Normalizer\JsonSerializableNormalizer;
 use Symfony\Component\Serializer\Normalizer\PropertyNormalizer;
 use Symfony\Component\Serializer\Serializer;
 use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 #[CoversClass(SiteAccessMatchListener::class)]
 final class SiteAccessMatchListenerTest extends TestCase
@@ -311,6 +311,30 @@ final class SiteAccessMatchListenerTest extends TestCase
         }
 
         self::assertTrue($request->attributes->getBoolean(SiteAccessMatchListener::SITEACCESS_PUSHED_ATTRIBUTE));
+    }
+
+    public function testOnKernelRequestSubRequestDoesNotPushSiteAccessThatIsAlreadyCurrent(): void
+    {
+        $request = new Request();
+        $request->attributes->set('siteaccess', new SiteAccess('test', 'uri:element'));
+
+        $this->siteAccessService
+            ->method('getCurrent')
+            ->willReturn(new SiteAccess('test'));
+        $this->siteAccessService
+            ->expects($this->never())
+            ->method('changeSiteAccess');
+
+        $this->eventDispatcher
+            ->expects($this->once())
+            ->method('dispatch')
+            ->with(self::isInstanceOf(PostSiteAccessMatchEvent::class), MVCEvents::SITEACCESS);
+
+        $this->listener->onKernelRequest(
+            new RequestEvent(self::createStub(HttpKernelInterface::class), $request, HttpKernelInterface::SUB_REQUEST)
+        );
+
+        self::assertFalse($request->attributes->has(SiteAccessMatchListener::SITEACCESS_PUSHED_ATTRIBUTE));
     }
 
     private function serializeSiteAccess(SiteAccess $siteAccess): string

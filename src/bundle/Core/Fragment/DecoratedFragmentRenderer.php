@@ -7,8 +7,6 @@
 
 namespace Ibexa\Bundle\Core\Fragment;
 
-use Ibexa\Core\MVC\Symfony\SiteAccess;
-use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Controller\ControllerReference;
@@ -17,34 +15,16 @@ use Symfony\Component\HttpKernel\Fragment\RoutableFragmentRenderer;
 
 class DecoratedFragmentRenderer implements FragmentRendererInterface
 {
-    private FragmentRendererInterface $innerRenderer;
-
-    private SiteAccessSerializerInterface $siteAccessSerializer;
-
-    private SiteAccessServiceInterface $siteAccessService;
-
     public function __construct(
-        FragmentRendererInterface $innerRenderer,
-        SiteAccessSerializerInterface $siteAccessSerializer,
-        SiteAccessServiceInterface $siteAccessService
-    ) {
-        $this->innerRenderer = $innerRenderer;
-        $this->siteAccessSerializer = $siteAccessSerializer;
-        $this->siteAccessService = $siteAccessService;
-    }
+        private readonly FragmentRendererInterface $innerRenderer,
+        private readonly SiteAccessSerializerInterface $siteAccessSerializer
+    ) {}
 
     public function setFragmentPath(string $path): void
     {
-        if (!$this->innerRenderer instanceof RoutableFragmentRenderer) {
-            return;
+        if ($this->innerRenderer instanceof RoutableFragmentRenderer) {
+            $this->innerRenderer->setFragmentPath($path);
         }
-
-        $matcher = $this->siteAccessService->getCurrent()?->matcher;
-        if ($matcher instanceof SiteAccess\URILexer) {
-            $path = $matcher->analyseLink($path);
-        }
-
-        $this->innerRenderer->setFragmentPath($path);
     }
 
     /**

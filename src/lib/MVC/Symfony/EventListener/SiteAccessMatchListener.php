@@ -34,25 +34,12 @@ class SiteAccessMatchListener implements EventSubscriberInterface
      */
     public const string SITEACCESS_PUSHED_ATTRIBUTE = '_ibexa_siteaccess_pushed';
 
-    protected SiteAccessRouter $siteAccessRouter;
-
-    protected EventDispatcherInterface $eventDispatcher;
-
-    private SerializerInterface $serializer;
-
-    private SiteAccessServiceInterface $siteAccessService;
-
     public function __construct(
-        SiteAccessRouter $siteAccessRouter,
-        EventDispatcherInterface $eventDispatcher,
-        SerializerInterface $serializer,
-        SiteAccessServiceInterface $siteAccessService
-    ) {
-        $this->siteAccessRouter = $siteAccessRouter;
-        $this->eventDispatcher = $eventDispatcher;
-        $this->serializer = $serializer;
-        $this->siteAccessService = $siteAccessService;
-    }
+        protected SiteAccessRouter $siteAccessRouter,
+        protected EventDispatcherInterface $eventDispatcher,
+        private readonly SerializerInterface $serializer,
+        private readonly SiteAccessServiceInterface $siteAccessService
+    ) {}
 
     public static function getSubscribedEvents(): array
     {
@@ -100,7 +87,10 @@ class SiteAccessMatchListener implements EventSubscriberInterface
 
         $siteaccess = $request->attributes->get('siteaccess');
         if ($siteaccess instanceof SiteAccess) {
-            if ($event->getRequestType() === HttpKernelInterface::SUB_REQUEST) {
+            if (
+                $event->getRequestType() === HttpKernelInterface::SUB_REQUEST
+                && !$this->isSiteAccessAlreadyCurrent($siteaccess)
+            ) {
                 $this->siteAccessService->changeSiteAccess($siteaccess);
                 $request->attributes->set(self::SITEACCESS_PUSHED_ATTRIBUTE, true);
             }
@@ -108,6 +98,11 @@ class SiteAccessMatchListener implements EventSubscriberInterface
             $siteAccessEvent = new PostSiteAccessMatchEvent($siteaccess, $request, $event->getRequestType());
             $this->eventDispatcher->dispatch($siteAccessEvent, MVCEvents::SITEACCESS);
         }
+    }
+
+    private function isSiteAccessAlreadyCurrent(SiteAccess $siteAccess): bool
+    {
+        return $this->siteAccessService->getCurrent()?->name === $siteAccess->name;
     }
 
     /**

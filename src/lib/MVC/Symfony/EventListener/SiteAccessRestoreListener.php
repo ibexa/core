@@ -30,21 +30,11 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final class SiteAccessRestoreListener implements EventSubscriberInterface
 {
-    private RequestStack $requestStack;
-
-    private EventDispatcherInterface $eventDispatcher;
-
-    private SiteAccessServiceInterface $siteAccessService;
-
     public function __construct(
-        RequestStack $requestStack,
-        EventDispatcherInterface $eventDispatcher,
-        SiteAccessServiceInterface $siteAccessService
-    ) {
-        $this->requestStack = $requestStack;
-        $this->eventDispatcher = $eventDispatcher;
-        $this->siteAccessService = $siteAccessService;
-    }
+        private readonly RequestStack $requestStack,
+        private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly SiteAccessServiceInterface $siteAccessService
+    ) {}
 
     public static function getSubscribedEvents(): array
     {

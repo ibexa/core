@@ -14,32 +14,15 @@ use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 class ConsoleCommandListener implements EventSubscriberInterface
 {
-    /** @var string */
-    private $defaultSiteAccessName;
-
-    /** @var SiteAccessProviderInterface */
-    private $siteAccessProvider;
-
-    private SiteAccessServiceInterface $siteAccessService;
-
-    /** @var bool */
-    private $debug;
-
     public function __construct(
-        string $defaultSiteAccessName,
-        SiteAccessProviderInterface $siteAccessProvider,
-        SiteAccessServiceInterface $siteAccessService,
-        bool $debug = false
-    ) {
-        $this->defaultSiteAccessName = $defaultSiteAccessName;
-        $this->siteAccessProvider = $siteAccessProvider;
-        $this->siteAccessService = $siteAccessService;
-        $this->debug = $debug;
-    }
+        private readonly string $defaultSiteAccessName,
+        private readonly SiteAccessProviderInterface $siteAccessProvider,
+        private readonly SiteAccessServiceInterface $siteAccessService,
+        private bool $debug = false
+    ) {}
 
     public static function getSubscribedEvents(): array
     {

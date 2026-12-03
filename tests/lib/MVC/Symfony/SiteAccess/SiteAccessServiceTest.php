@@ -25,6 +25,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 class SiteAccessServiceTest extends TestCase
@@ -152,6 +153,32 @@ class SiteAccessServiceTest extends TestCase
         // ...but the stack was mutated exactly once by changeSiteAccess() itself, proving
         // the service's own onConfigScopeChange() (which would push a 2nd time) did not react.
         self::assertSame($previewSiteAccess, $service->getCurrent());
+    }
+
+    public function testChangeSiteAccessIsRolledBackWhenAScopeChangeListenerThrows(): void
+    {
+        $eventDispatcher = new EventDispatcher();
+        $service = $this->createService($eventDispatcher);
+        $baseSiteAccess = new SiteAccess('base');
+        $service->onSiteAccessMatch($this->createSiteAccessMatchEvent($baseSiteAccess, HttpKernelInterface::MAIN_REQUEST));
+
+        $eventDispatcher->addListener(MVCEvents::CONFIG_SCOPE_CHANGE, static function (): void {
+            throw new AccessDeniedHttpException('Scope change rejected');
+        });
+        $restoredSiteAccesses = [];
+        $eventDispatcher->addListener(MVCEvents::CONFIG_SCOPE_RESTORE, static function (ScopeChangeEvent $event) use (&$restoredSiteAccesses): void {
+            $restoredSiteAccesses[] = $event->getSiteAccess();
+        });
+
+        try {
+            $service->changeSiteAccess(new SiteAccess('preview'));
+            self::fail('The CONFIG_SCOPE_CHANGE listener exception should propagate');
+        } catch (AccessDeniedHttpException) {
+            // Expected, the rollback is asserted below
+        }
+
+        self::assertSame($baseSiteAccess, $service->getCurrent());
+        self::assertSame([$baseSiteAccess], $restoredSiteAccesses);
     }
 
     public function testRestoreSiteAccessPopsStackAndReturnsThePreviousSiteAccess(): void

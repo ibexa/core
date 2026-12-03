@@ -25,18 +25,10 @@ use Symfony\Component\VarDumper\Dumper\CliDumper;
 )]
 class DebugConfigResolverCommand extends Command
 {
-    /** @var ConfigResolverInterface */
-    private $configResolver;
-
-    private SiteAccessServiceInterface $siteAccessService;
-
     public function __construct(
-        ConfigResolverInterface $configResolver,
-        SiteAccessServiceInterface $siteAccessService
+        private readonly ConfigResolverInterface $configResolver,
+        private readonly SiteAccessServiceInterface $siteAccessService
     ) {
-        $this->configResolver = $configResolver;
-        $this->siteAccessService = $siteAccessService;
-
         parent::__construct();
     }
 

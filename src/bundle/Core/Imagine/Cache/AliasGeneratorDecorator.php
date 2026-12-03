@@ -30,39 +30,13 @@ class AliasGeneratorDecorator implements VariationHandler
     private const CONTENT_IDENTIFIER = 'content';
     private const CONTENT_VERSION_IDENTIFIER = 'content_version';
 
-    /** @var VariationHandler */
-    private $aliasGenerator;
-
-    /** @var TagAwareAdapterInterface */
-    private $cache;
-
-    /** @var RequestContext */
-    private $requestContext;
-
-    /** @var CacheIdentifierGeneratorInterface */
-    private $cacheIdentifierGenerator;
-
-    private SiteAccessServiceInterface $siteAccessService;
-
-    /**
-     * @param VariationHandler $aliasGenerator
-     * @param TagAwareAdapterInterface $cache
-     * @param RequestContext $requestContext
-     * @param CacheIdentifierGeneratorInterface $cacheIdentifierGenerator
-     */
     public function __construct(
-        VariationHandler $aliasGenerator,
-        TagAwareAdapterInterface $cache,
-        RequestContext $requestContext,
-        CacheIdentifierGeneratorInterface $cacheIdentifierGenerator,
-        SiteAccessServiceInterface $siteAccessService
-    ) {
-        $this->aliasGenerator = $aliasGenerator;
-        $this->cache = $cache;
-        $this->requestContext = $requestContext;
-        $this->cacheIdentifierGenerator = $cacheIdentifierGenerator;
-        $this->siteAccessService = $siteAccessService;
-    }
+        private readonly VariationHandler $aliasGenerator,
+        private readonly TagAwareAdapterInterface $cache,
+        private readonly RequestContext $requestContext,
+        private readonly CacheIdentifierGeneratorInterface $cacheIdentifierGenerator,
+        private readonly SiteAccessServiceInterface $siteAccessService
+    ) {}
 
     /**
      * @param Field $field

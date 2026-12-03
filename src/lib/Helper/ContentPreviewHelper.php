@@ -15,10 +15,10 @@ use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
 
 class ContentPreviewHelper
 {
-    /** @var SiteAccessRouterInterface */
-    protected $siteAccessRouter;
+    private ?SiteAccess $originalSiteAccess = null;
 
-    private SiteAccessServiceInterface $siteAccessService;
+    /** @var list<SiteAccess> */
+    private array $changedSiteAccesses = [];
 
     /** @var bool */
     private $previewActive = false;
@@ -30,19 +30,16 @@ class ContentPreviewHelper
     private $previewedLocation;
 
     public function __construct(
-        SiteAccessRouterInterface $siteAccessRouter,
-        SiteAccessServiceInterface $siteAccessService
-    ) {
-        $this->siteAccessRouter = $siteAccessRouter;
-        $this->siteAccessService = $siteAccessService;
-    }
+        protected SiteAccessRouterInterface $siteAccessRouter,
+        private readonly SiteAccessServiceInterface $siteAccessService
+    ) {}
 
     /**
-     * Return original SiteAccess.
+     * Returns the SiteAccess that was current when preview was activated.
      */
     public function getOriginalSiteAccess(): ?SiteAccess
     {
-        return $this->siteAccessService->getCurrent();
+        return $this->originalSiteAccess ?? $this->siteAccessService->getCurrent();
     }
 
     /**
@@ -54,14 +51,24 @@ class ContentPreviewHelper
      */
     public function changeConfigScope($siteAccessName)
     {
-        return $this->siteAccessService->changeSiteAccess($this->siteAccessRouter->matchByName($siteAccessName));
+        $siteAccess = $this->siteAccessService->changeSiteAccess(
+            $this->siteAccessRouter->matchByName($siteAccessName)
+        );
+        $this->changedSiteAccesses[] = $siteAccess;
+
+        return $siteAccess;
     }
 
     /**
-     * Restores original config scope.
+     * Restores the config scope changed by the last changeConfigScope() call, if it is still current.
      */
     public function restoreConfigScope(): ?SiteAccess
     {
+        $changedSiteAccess = array_pop($this->changedSiteAccesses);
+        if ($changedSiteAccess === null || $changedSiteAccess !== $this->siteAccessService->getCurrent()) {
+            return $this->siteAccessService->getCurrent();
+        }
+
         return $this->siteAccessService->restoreSiteAccess();
     }
 
@@ -79,6 +86,7 @@ class ContentPreviewHelper
     public function setPreviewActive($previewActive)
     {
         $this->previewActive = (bool)$previewActive;
+        $this->originalSiteAccess = $this->previewActive ? $this->siteAccessService->getCurrent() : null;
     }
 
     /**

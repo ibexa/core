@@ -22,22 +22,13 @@ final class ComplexConfigProcessor implements ConfigProcessor
 {
     private const DEFAULT_NAMESPACE = 'ibexa.site_access.config';
 
-    /** @var ConfigResolverInterface */
-    private $configResolver;
-
-    /** @var SiteAccessServiceInterface */
-    private $siteAccessService;
-
     /** @var ComplexSettingParserInterface */
     private $complexSettingParser;
 
     public function __construct(
-        ConfigResolverInterface $configResolver,
-        SiteAccessServiceInterface $siteAccessService
+        private readonly ConfigResolverInterface $configResolver,
+        private readonly SiteAccessServiceInterface $siteAccessService
     ) {
-        $this->configResolver = $configResolver;
-        $this->siteAccessService = $siteAccessService;
-
         // instantiate non-injectable DI configuration parser
         $this->complexSettingParser = new ComplexSettingParser();
     }
