@@ -8,7 +8,9 @@ declare(strict_types=1);
 
 namespace Ibexa\Core\FieldType\Image;
 
+use Exception;
 use Ibexa\Contracts\Core\Repository\Strategy\ContentThumbnail\Field\FieldTypeBasedThumbnailStrategy;
+use Ibexa\Contracts\Core\Repository\Values\Content\ContentInfo;
 use Ibexa\Contracts\Core\Repository\Values\Content\Field;
 use Ibexa\Contracts\Core\Repository\Values\Content\Thumbnail;
 use Ibexa\Contracts\Core\Repository\Values\Content\VersionInfo;
@@ -51,18 +53,47 @@ final class ImageThumbnailProxyStrategy implements FieldTypeBasedThumbnailStrate
             $wrappedObject = $this->imageThumbnailStrategy->getThumbnail($field, $versionInfo);
 
             if ($wrappedObject === null) {
-                throw new RuntimeException(sprintf(
-                    'Failed to prepare thumbnail for field type "%s" (ID: %s) using "%s" strategy.',
-                    $field->getId(),
-                    $field->getFieldTypeIdentifier(),
-                    get_debug_type($this->imageThumbnailStrategy),
-                ));
+                throw new RuntimeException(self::buildFailureMessage($field, $versionInfo));
             }
 
             return true;
         };
 
         return $this->proxyGenerator->createProxy(Thumbnail::class, $initializer);
+    }
+
+    private static function buildFailureMessage(
+        Field $field,
+        ?VersionInfo $versionInfo
+    ): string {
+        $contentDetails = '';
+        if ($versionInfo !== null) {
+            $contentInfo = $versionInfo->getContentInfo();
+            $contentDetails = sprintf(
+                ' of content ID %d%s, version %d',
+                $contentInfo->getId(),
+                self::buildContentTypeDetails($contentInfo),
+                $versionInfo->getVersionNo(),
+            );
+        }
+
+        return sprintf(
+            'Failed to prepare thumbnail for field "%s" (ID: %s, field type: %s, language: %s)%s.',
+            $field->getFieldDefinitionIdentifier(),
+            $field->getId(),
+            $field->getFieldTypeIdentifier(),
+            $field->getLanguageCode(),
+            $contentDetails,
+        );
+    }
+
+    private static function buildContentTypeDetails(ContentInfo $contentInfo): string
+    {
+        try {
+            return sprintf(' (content type: %s)', $contentInfo->getContentType()->getIdentifier());
+        } catch (Exception $e) {
+            return '';
+        }
     }
 }
 
