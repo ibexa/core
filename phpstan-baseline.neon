@@ -10813,15 +10813,9 @@ parameters:
 			path: src/lib/FieldType/ISBN/Type.php
 
 		-
-			message: '#^Binary operation "\*" between int\<\-1, 3\> and non\-empty\-string results in an error\.$#'
+			message: '#^Binary operation "\*" between 1\|3 and non\-empty\-string results in an error\.$#'
 			identifier: binaryOp.invalid
-			count: 1
-			path: src/lib/FieldType/ISBN/Type.php
-
-		-
-			message: '#^Binary operation "\*" between int\<min, 3\> and non\-empty\-string results in an error\.$#'
-			identifier: binaryOp.invalid
-			count: 1
+			count: 2
 			path: src/lib/FieldType/ISBN/Type.php
 
 		-
@@ -26041,8 +26035,8 @@ parameters:
 			path: src/lib/Search/Legacy/Content/Common/Gateway/CriterionHandler/DateMetadata.php
 
 		-
-			message: '#^Cannot access an offset on list\|string\|false\.$#'
-			identifier: offsetAccess.nonOffsetAccessible
+			message: '#^Cannot assign new offset to list\|string\.$#'
+			identifier: offsetAssign.dimType
 			count: 1
 			path: src/lib/Search/Legacy/Content/Common/Gateway/CriterionHandler/Field.php
 
@@ -26797,7 +26791,7 @@ parameters:
 			path: src/lib/Search/Legacy/Content/Gateway/DoctrineDatabase.php
 
 		-
-			message: '#^Method Ibexa\\Core\\Search\\Legacy\\Content\\Gateway\\DoctrineDatabase\:\:find\(\) should return array\<array\<mixed\>\> but returns array\<string, array\|int\|null\>\.$#'
+			message: '#^Method Ibexa\\Core\\Search\\Legacy\\Content\\Gateway\\DoctrineDatabase\:\:find\(\) should return array\<array\<mixed\>\> but returns array\<string, array\|int\>\.$#'
 			identifier: return.type
 			count: 1
 			path: src/lib/Search/Legacy/Content/Gateway/DoctrineDatabase.php
@@ -27169,7 +27163,7 @@ parameters:
 			path: src/lib/Search/Legacy/Content/Location/Gateway/DoctrineDatabase.php
 
 		-
-			message: '#^Method Ibexa\\Core\\Search\\Legacy\\Content\\Location\\Gateway\\DoctrineDatabase\:\:find\(\) should return array\<array\<mixed\>\> but returns array\<string, array\|int\|null\>\.$#'
+			message: '#^Method Ibexa\\Core\\Search\\Legacy\\Content\\Location\\Gateway\\DoctrineDatabase\:\:find\(\) should return array\<array\<mixed\>\> but returns array\<string, array\|int\>\.$#'
 			identifier: return.type
 			count: 1
 			path: src/lib/Search/Legacy/Content/Location/Gateway/DoctrineDatabase.php
@@ -61772,7 +61766,7 @@ parameters:
 			path: tests/lib/Persistence/Legacy/Content/Language/MaskGeneratorTest.php
 
 		-
-			message: '#^Offset string might not exist on array\{\}\|array\{eng\-US\?\: Ibexa\\Contracts\\Core\\Persistence\\Content\\Language, eng\-GB\?\: Ibexa\\Contracts\\Core\\Persistence\\Content\\Language\}\.$#'
+			message: '#^Offset string might not exist on array\{eng\-US\?\: Ibexa\\Contracts\\Core\\Persistence\\Content\\Language, eng\-GB\?\: Ibexa\\Contracts\\Core\\Persistence\\Content\\Language\}\.$#'
 			identifier: offsetAccess.notFound
 			count: 1
 			path: tests/lib/Persistence/Legacy/Content/Language/MaskGeneratorTest.php
@@ -69322,12 +69316,6 @@ parameters:
 		-
 			message: '#^Cannot access offset string on Ibexa\\Contracts\\Core\\Repository\\Values\\Content\\Field\.$#'
 			identifier: offsetAccess.nonOffsetAccessible
-			count: 1
-			path: tests/lib/Repository/Service/Mock/ContentTest.php
-
-		-
-			message: '#^Call to new Ibexa\\Core\\Repository\\ContentService\(\) on a separate line has no effect\.$#'
-			identifier: new.resultUnused
 			count: 1
 			path: tests/lib/Repository/Service/Mock/ContentTest.php
 
