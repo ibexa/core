@@ -10,7 +10,6 @@ namespace Ibexa\Tests\Bundle\Core\Fragment;
 use Ibexa\Bundle\Core\Fragment\DecoratedFragmentRenderer;
 use Ibexa\Bundle\Core\Fragment\SiteAccessSerializer;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
-use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessAware;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,36 +32,23 @@ class DecoratedFragmentRendererTest extends FragmentRendererBaseTestCase
 
     public function testSetFragmentPathNotRoutableRenderer(): void
     {
-        $matcher = $this->createMock(SiteAccess\URILexer::class);
-        $siteAccess = new SiteAccess('test', 'test', $matcher);
-        $matcher
+        $this->innerRenderer
             ->expects($this->never())
-            ->method('analyseLink');
+            ->method(self::anything());
 
-        $renderer = $this->getRenderer();
-        $renderer->setSiteAccess($siteAccess);
-        if ($renderer instanceof RoutableFragmentRenderer) {
-            $renderer->setFragmentPath('foo');
-        }
+        $renderer = new DecoratedFragmentRenderer($this->innerRenderer, new SiteAccessSerializer($this->getSerializer()));
+        $renderer->setFragmentPath('/foo');
     }
 
     public function testSetFragmentPath(): void
     {
-        $matcher = $this->createMock(SiteAccess\URILexer::class);
-        $siteAccess = new SiteAccess('test', 'test', $matcher);
-        $matcher
-            ->expects($this->once())
-            ->method('analyseLink')
-            ->with('/foo')
-            ->willReturn('/bar/foo');
-
         $innerRenderer = $this->createMock(RoutableFragmentRenderer::class);
         $innerRenderer
             ->expects($this->once())
             ->method('setFragmentPath')
-            ->with('/bar/foo');
+            ->with('/foo');
+
         $renderer = new DecoratedFragmentRenderer($innerRenderer, new SiteAccessSerializer($this->getSerializer()));
-        $renderer->setSiteAccess($siteAccess);
         $renderer->setFragmentPath('/foo');
     }
 
@@ -137,9 +123,6 @@ class DecoratedFragmentRendererTest extends FragmentRendererBaseTestCase
         return $request;
     }
 
-    /**
-     * @return FragmentRendererInterface&SiteAccessAware
-     */
     public function getRenderer(): FragmentRendererInterface
     {
         return new DecoratedFragmentRenderer($this->innerRenderer, new SiteAccessSerializer($this->getSerializer()));

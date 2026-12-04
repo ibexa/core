@@ -8,7 +8,7 @@
 namespace Ibexa\Bundle\Core\Command;
 
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
-use Ibexa\Core\MVC\Symfony\SiteAccess;
+use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -25,19 +25,10 @@ use Symfony\Component\VarDumper\Dumper\CliDumper;
 )]
 class DebugConfigResolverCommand extends Command
 {
-    /** @var ConfigResolverInterface */
-    private $configResolver;
-
-    /** @var SiteAccess */
-    private $siteAccess;
-
     public function __construct(
-        ConfigResolverInterface $configResolver,
-        SiteAccess $siteAccess
+        private readonly ConfigResolverInterface $configResolver,
+        private readonly SiteAccessServiceInterface $siteAccessService
     ) {
-        $this->configResolver = $configResolver;
-        $this->siteAccess = $siteAccess;
-
         parent::__construct();
     }
 
@@ -104,7 +95,8 @@ EOM
             return self::SUCCESS;
         }
 
-        $output->writeln('<comment>SiteAccess name:</comment> ' . $this->siteAccess->name);
+        $siteAccess = $this->siteAccessService->getCurrent();
+        $output->writeln('<comment>SiteAccess name:</comment> ' . ($siteAccess !== null ? $siteAccess->name : 'none'));
 
         $output->writeln('<comment>Parameter:</comment>');
         $cloner = new VarCloner();

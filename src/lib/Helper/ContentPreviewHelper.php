@@ -9,23 +9,16 @@ namespace Ibexa\Core\Helper;
 
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
 use Ibexa\Contracts\Core\Repository\Values\Content\Location;
-use Ibexa\Core\MVC\Symfony\Event\ScopeChangeEvent;
-use Ibexa\Core\MVC\Symfony\MVCEvents;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
-use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessAware;
 use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessRouterInterface;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
 
-class ContentPreviewHelper implements SiteAccessAware
+class ContentPreviewHelper
 {
-    /** @var EventDispatcherInterface */
-    protected $eventDispatcher;
+    private ?SiteAccess $originalSiteAccess = null;
 
-    /** @var SiteAccessRouterInterface */
-    protected $siteAccessRouter;
-
-    /** @var SiteAccess */
-    protected $originalSiteAccess;
+    /** @var list<SiteAccess> */
+    private array $changedSiteAccesses = [];
 
     /** @var bool */
     private $previewActive = false;
@@ -37,26 +30,16 @@ class ContentPreviewHelper implements SiteAccessAware
     private $previewedLocation;
 
     public function __construct(
-        EventDispatcherInterface $eventDispatcher,
-        SiteAccessRouterInterface $siteAccessRouter
-    ) {
-        $this->eventDispatcher = $eventDispatcher;
-        $this->siteAccessRouter = $siteAccessRouter;
-    }
-
-    public function setSiteAccess(?SiteAccess $siteAccess = null)
-    {
-        $this->originalSiteAccess = $siteAccess;
-    }
+        protected SiteAccessRouterInterface $siteAccessRouter,
+        private readonly SiteAccessServiceInterface $siteAccessService
+    ) {}
 
     /**
-     * Return original SiteAccess.
-     *
-     * @return SiteAccess
+     * Returns the SiteAccess that was current when preview was activated.
      */
-    public function getOriginalSiteAccess()
+    public function getOriginalSiteAccess(): ?SiteAccess
     {
-        return $this->originalSiteAccess;
+        return $this->originalSiteAccess ?? $this->siteAccessService->getCurrent();
     }
 
     /**
@@ -68,23 +51,25 @@ class ContentPreviewHelper implements SiteAccessAware
      */
     public function changeConfigScope($siteAccessName)
     {
-        $event = new ScopeChangeEvent($this->siteAccessRouter->matchByName($siteAccessName));
-        $this->eventDispatcher->dispatch($event, MVCEvents::CONFIG_SCOPE_CHANGE);
+        $siteAccess = $this->siteAccessService->changeSiteAccess(
+            $this->siteAccessRouter->matchByName($siteAccessName)
+        );
+        $this->changedSiteAccesses[] = $siteAccess;
 
-        return $event->getSiteAccess();
+        return $siteAccess;
     }
 
     /**
-     * Restores original config scope.
-     *
-     * @return SiteAccess
+     * Restores the config scope changed by the last changeConfigScope() call, if it is still current.
      */
-    public function restoreConfigScope()
+    public function restoreConfigScope(): ?SiteAccess
     {
-        $event = new ScopeChangeEvent($this->originalSiteAccess);
-        $this->eventDispatcher->dispatch($event, MVCEvents::CONFIG_SCOPE_RESTORE);
+        $changedSiteAccess = array_pop($this->changedSiteAccesses);
+        if ($changedSiteAccess === null || $changedSiteAccess !== $this->siteAccessService->getCurrent()) {
+            return $this->siteAccessService->getCurrent();
+        }
 
-        return $event->getSiteAccess();
+        return $this->siteAccessService->restoreSiteAccess();
     }
 
     /**
@@ -101,7 +86,7 @@ class ContentPreviewHelper implements SiteAccessAware
     public function setPreviewActive($previewActive)
     {
         $this->previewActive = (bool)$previewActive;
-        $this->originalSiteAccess = clone $this->originalSiteAccess;
+        $this->originalSiteAccess = $this->previewActive ? $this->siteAccessService->getCurrent() : null;
     }
 
     /**

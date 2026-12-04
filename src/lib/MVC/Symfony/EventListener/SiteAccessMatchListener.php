@@ -14,9 +14,11 @@ use Ibexa\Core\MVC\Symfony\MVCEvents;
 use Ibexa\Core\MVC\Symfony\Routing\SimplifiedRequest;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\SiteAccess\Router as SiteAccessRouter;
+use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -27,21 +29,17 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 class SiteAccessMatchListener implements EventSubscriberInterface
 {
-    protected SiteAccessRouter $siteAccessRouter;
-
-    protected EventDispatcherInterface $eventDispatcher;
-
-    private SerializerInterface $serializer;
+    /**
+     * Marks a sub-request whose SiteAccess was pushed onto SiteAccessService.
+     */
+    public const string SITEACCESS_PUSHED_ATTRIBUTE = '_ibexa_siteaccess_pushed';
 
     public function __construct(
-        SiteAccessRouter $siteAccessRouter,
-        EventDispatcherInterface $eventDispatcher,
-        SerializerInterface $serializer
-    ) {
-        $this->siteAccessRouter = $siteAccessRouter;
-        $this->eventDispatcher = $eventDispatcher;
-        $this->serializer = $serializer;
-    }
+        protected SiteAccessRouter $siteAccessRouter,
+        protected EventDispatcherInterface $eventDispatcher,
+        private readonly SerializerInterface $serializer,
+        private readonly SiteAccessServiceInterface $siteAccessService
+    ) {}
 
     public static function getSubscribedEvents(): array
     {
@@ -89,9 +87,22 @@ class SiteAccessMatchListener implements EventSubscriberInterface
 
         $siteaccess = $request->attributes->get('siteaccess');
         if ($siteaccess instanceof SiteAccess) {
+            if (
+                $event->getRequestType() === HttpKernelInterface::SUB_REQUEST
+                && !$this->isSiteAccessAlreadyCurrent($siteaccess)
+            ) {
+                $this->siteAccessService->changeSiteAccess($siteaccess);
+                $request->attributes->set(self::SITEACCESS_PUSHED_ATTRIBUTE, true);
+            }
+
             $siteAccessEvent = new PostSiteAccessMatchEvent($siteaccess, $request, $event->getRequestType());
             $this->eventDispatcher->dispatch($siteAccessEvent, MVCEvents::SITEACCESS);
         }
+    }
+
+    private function isSiteAccessAlreadyCurrent(SiteAccess $siteAccess): bool
+    {
+        return $this->siteAccessService->getCurrent()?->name === $siteAccess->name;
     }
 
     /**
