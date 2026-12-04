@@ -8,7 +8,13 @@ declare(strict_types=1);
 
 namespace Ibexa\Tests\Integration\Core\Persistence\Legacy\Content\Gateway;
 
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Ibexa\Contracts\Core\Persistence\Content\ContentInfo;
 use Ibexa\Contracts\Core\Persistence\Content\VersionInfo;
 use Ibexa\Contracts\Core\Test\IbexaKernelTestCase;
@@ -25,7 +31,11 @@ final class DoctrineDatabaseTest extends IbexaKernelTestCase
 
     private const int VERSION_NO = 1;
 
+    private const int ADMINISTRATOR_CONTENT_ID = 14;
+
     private DoctrineDatabase $gateway;
+
+    private ?Connection $concurrentConnection = null;
 
     protected function setUp(): void
     {
@@ -42,6 +52,19 @@ final class DoctrineDatabaseTest extends IbexaKernelTestCase
         $this->gateway = $gateway;
     }
 
+    protected function tearDown(): void
+    {
+        $connection = self::getDoctrineConnection();
+        if ($connection->isTransactionActive()) {
+            $connection->rollBack();
+        }
+
+        $this->concurrentConnection?->close();
+        $this->concurrentConnection = null;
+
+        parent::tearDown();
+    }
+
     public function testInsertVersionThrowsOnDuplicateContentIdAndVersionNo(): void
     {
         $versionInfo = $this->getVersionInfoFixture();
@@ -50,6 +73,51 @@ final class DoctrineDatabaseTest extends IbexaKernelTestCase
 
         $this->expectException(UniqueConstraintViolationException::class);
         $this->gateway->insertVersion($versionInfo, []);
+    }
+
+    public function testGetLastVersionNumberForUpdateReturnsLastVersionNumber(): void
+    {
+        $versionInfo = $this->getVersionInfoFixture();
+        $this->gateway->insertVersion($versionInfo, []);
+        ++$versionInfo->versionNo;
+        $this->gateway->insertVersion($versionInfo, []);
+
+        self::assertSame(
+            self::VERSION_NO + 1,
+            $this->gateway->getLastVersionNumberForUpdate(self::CONTENT_ID)
+        );
+    }
+
+    public function testGetLastVersionNumberForUpdateLocksContentItemForOtherConnections(): void
+    {
+        $connection = self::getDoctrineConnection();
+        $platform = $connection->getDatabasePlatform();
+        if ($platform instanceof SQLitePlatform) {
+            self::markTestSkipped('SQLite does not support row locks');
+        }
+
+        $isMySQL = $platform instanceof AbstractMySQLPlatform;
+        $this->concurrentConnection = DriverManager::getConnection($connection->getParams());
+        $this->concurrentConnection->executeStatement(
+            $isMySQL ? 'SET SESSION innodb_lock_wait_timeout = 1' : "SET lock_timeout = '1s'"
+        );
+        $lockQuery = $this->concurrentConnection->createQueryBuilder()
+            ->select('id')
+            ->from('ibexa_content')
+            ->where('id = :content_id')
+            ->setParameter('content_id', self::ADMINISTRATOR_CONTENT_ID)
+            ->forUpdate();
+
+        $connection->beginTransaction();
+        $this->gateway->getLastVersionNumberForUpdate(self::ADMINISTRATOR_CONTENT_ID);
+
+        if ($isMySQL) {
+            $this->expectException(LockWaitTimeoutException::class);
+        } else {
+            $this->expectException(DriverException::class);
+            $this->expectExceptionMessageMatches('/55P03/');
+        }
+        $lockQuery->executeQuery();
     }
 
     private function getVersionInfoFixture(): VersionInfo

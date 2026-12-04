@@ -306,6 +306,11 @@ abstract class Gateway
     abstract public function getLastVersionNumber(int $contentId): int;
 
     /**
+     * Locks the content item until the current transaction ends and returns its last version number.
+     */
+    abstract public function getLastVersionNumberForUpdate(int $contentId): int;
+
+    /**
      * Returns all IDs for locations that refer to $contentId.
      *
      * @return int[]
