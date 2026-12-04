@@ -116,7 +116,8 @@ final class CopyTranslationsFromPublishedVersionTest extends RepositoryTestCase
     private function createAndPublishContent(string $title): Content
     {
         $contentService = $this->getIbexaTestCore()->getContentService();
-        $contentType = $this->getIbexaTestCore()->getContentTypeService()->loadContentTypeByIdentifier(self::CONTENT_TYPE_IDENTIFIER);
+        $contentTypeService = $this->getIbexaTestCore()->getContentTypeService();
+        $contentType = $contentTypeService->loadContentTypeByIdentifier(self::CONTENT_TYPE_IDENTIFIER);
 
         $contentCreateStruct = $contentService->newContentCreateStruct($contentType, self::US_LANGUAGE_CODE);
         $contentCreateStruct->setField('title', $title);
