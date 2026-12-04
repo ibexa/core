@@ -1755,7 +1755,7 @@ class ContentService implements ContentServiceInterface
             $updateStruct->setField($fallbackField->fieldDefIdentifier, $fallbackField->value, $fallbackField->languageCode);
         }
 
-        $this->internalUpdateContent($versionInfo, $updateStruct, null, true);
+        $this->internalUpdateContent($versionInfo, $updateStruct, [], true);
     }
 
     protected function fieldValuesAreEqual(
