@@ -51,6 +51,8 @@ class LanguageServiceTest extends AbstractServiceTestCase
 
             ['getDefaultLanguageCode', [], ''],
 
+            ['getConfiguredLanguageCodes', [], ['eng-GB']],
+
             ['newLanguageCreateStruct', [], $languageCreateStruct],
         ];
     }
