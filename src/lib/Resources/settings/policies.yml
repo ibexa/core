@@ -54,6 +54,8 @@ parameters:
             register: ~
             selfedit: ~
             activation: ~
+            impersonate: { Subtree: true, MemberOf: true }
+            impersonate_privileged: ~
 
         url:
             view: ~

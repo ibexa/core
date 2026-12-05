@@ -311,6 +311,16 @@
         <target>User / All functions</target>
         <note>key: role.policy.user.all_functions</note>
       </trans-unit>
+      <trans-unit id="d579b4a48c38bf0eae49c89c4b6cb98448875e5b" resname="role.policy.user.impersonate">
+        <source>User / Impersonate</source>
+        <target>User / Impersonate</target>
+        <note>key: role.policy.user.impersonate</note>
+      </trans-unit>
+      <trans-unit id="45939094b91eb27779169b3efd3ed29fee3635c4" resname="role.policy.user.impersonate_privileged">
+        <source>User / Impersonate privileged users</source>
+        <target>User / Impersonate privileged users</target>
+        <note>key: role.policy.user.impersonate_privileged</note>
+      </trans-unit>
       <trans-unit id="587199065d14880416b8061b73788e731a201c27" resname="role.policy.user.invite">
         <source>User / Invite</source>
         <target>User / Invite</target>
