@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Tests\Integration\Core\Repository\ContentService;
 
 use DateTime;
+use Ibexa\Contracts\Core\Repository\Exceptions\ContentFieldValidationException;
 use Ibexa\Contracts\Core\Repository\Exceptions\Exception;
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
 use Ibexa\Contracts\Core\Repository\Values\Content\Field;
@@ -72,15 +73,54 @@ final class CopyTranslationsFromPublishedVersionTest extends RepositoryTestCase
     {
         $this->createContentType();
 
+        $gerDraft = $this->createOutdatedGerDraftWithInvalidPublishedUsTitle('German title');
+
+        $content = $this->getIbexaTestCore()->getContentService()->publishVersion(
+            $gerDraft->getVersionInfo(),
+            [self::GER_LANGUAGE_CODE]
+        );
+
+        self::assertEquals(
+            new TextLine\Value('German title'),
+            $content->getFieldValue('title', self::GER_LANGUAGE_CODE)
+        );
+        self::assertEquals(
+            new TextLine\Value('A considerably longer English title'),
+            $content->getFieldValue('title', self::US_LANGUAGE_CODE)
+        );
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testPublishVersionValidatesPublishedTranslation(): void
+    {
+        $this->createContentType();
+
+        $gerDraft = $this->createOutdatedGerDraftWithInvalidPublishedUsTitle('A German title that is too long');
+
+        $this->expectException(ContentFieldValidationException::class);
+
+        $this->getIbexaTestCore()->getContentService()->publishVersion(
+            $gerDraft->getVersionInfo(),
+            [self::GER_LANGUAGE_CODE]
+        );
+    }
+
+    /**
+     * @throws Exception
+     */
+    private function createOutdatedGerDraftWithInvalidPublishedUsTitle(string $gerTitle): Content
+    {
         $contentService = $this->getIbexaTestCore()->getContentService();
         $contentTypeService = $this->getIbexaTestCore()->getContentTypeService();
 
         $publishedContent = $this->createAndPublishContent('Short title');
 
-        $gerDraft = $contentService->createContentDraft($publishedContent->contentInfo);
-        $this->updateTitle($gerDraft, self::GER_LANGUAGE_CODE, 'Deutscher Titel');
+        $gerDraft = $contentService->createContentDraft($publishedContent->getContentInfo());
+        $this->updateTitle($gerDraft, self::GER_LANGUAGE_CODE, $gerTitle);
 
-        $usDraft = $contentService->createContentDraft($publishedContent->contentInfo);
+        $usDraft = $contentService->createContentDraft($publishedContent->getContentInfo());
         $this->updateTitle($usDraft, self::US_LANGUAGE_CODE, 'A considerably longer English title');
         $contentService->publishVersion($usDraft->getVersionInfo(), [self::US_LANGUAGE_CODE]);
 
@@ -98,16 +138,7 @@ final class CopyTranslationsFromPublishedVersionTest extends RepositoryTestCase
         );
         $contentTypeService->publishContentTypeDraft($contentTypeDraft);
 
-        $content = $contentService->publishVersion($gerDraft->getVersionInfo(), [self::GER_LANGUAGE_CODE]);
-
-        self::assertEquals(
-            new TextLine\Value('Deutscher Titel'),
-            $content->getFieldValue('title', self::GER_LANGUAGE_CODE)
-        );
-        self::assertEquals(
-            new TextLine\Value('A considerably longer English title'),
-            $content->getFieldValue('title', self::US_LANGUAGE_CODE)
-        );
+        return $gerDraft;
     }
 
     /**
