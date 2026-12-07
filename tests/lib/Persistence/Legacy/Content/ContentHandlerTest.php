@@ -19,6 +19,7 @@ use Ibexa\Contracts\Core\Persistence\Content\Relation\CreateStruct as RelationCr
 use Ibexa\Contracts\Core\Persistence\Content\Type;
 use Ibexa\Contracts\Core\Persistence\Content\UpdateStruct;
 use Ibexa\Contracts\Core\Persistence\Content\VersionInfo;
+use Ibexa\Contracts\Core\Persistence\TransactionHandler;
 use Ibexa\Contracts\Core\Repository\Values\Content\RelationType;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
 use Ibexa\Core\Persistence\Legacy\Content\FieldHandler;
@@ -42,6 +43,8 @@ use ReflectionException;
 class ContentHandlerTest extends TestCase
 {
     private const RELATION_ID = 1;
+
+    private const int DRAFT_VERSION_NO = 3;
 
     /**
      * Content handler to test.
@@ -420,7 +423,7 @@ class ContentHandlerTest extends TestCase
             )->will($this->returnValue(42));
 
         $gatewayMock->expects($this->once())
-            ->method('getLastVersionNumber')
+            ->method('getLastVersionNumberForUpdate')
             ->with(self::equalTo(23))
             ->will($this->returnValue(2));
 
@@ -468,6 +471,83 @@ class ContentHandlerTest extends TestCase
             42,
             $result->versionInfo->id
         );
+    }
+
+    public function testCreateDraftFromVersionCommitsTransaction(): void
+    {
+        $transactionHandler = $this->createMock(TransactionHandler::class);
+        $handler = $this->createDraftCreationHandler(
+            self::createStub(ContentGateway::class),
+            $transactionHandler
+        );
+        $handler->expects($this->once())
+            ->method('load')
+            ->with(23, 2)
+            ->willReturn($this->getContentFixtureForDraft());
+
+        $transactionHandler->expects($this->once())->method('beginTransaction');
+        $transactionHandler->expects($this->once())->method('commit');
+        $transactionHandler->expects($this->never())->method('rollback');
+
+        $handler->createDraftFromVersion(23, 2, 14);
+    }
+
+    public function testCreateDraftFromVersionRollsBackTransactionOnFailure(): void
+    {
+        $transactionHandler = $this->createMock(TransactionHandler::class);
+        $handler = $this->createDraftCreationHandler(
+            self::createStub(ContentGateway::class),
+            $transactionHandler
+        );
+        $exception = new NotFoundException('content', 'id: 23');
+        $handler->expects($this->once())
+            ->method('load')
+            ->with(23, 2)
+            ->willThrowException($exception);
+
+        $transactionHandler->expects($this->once())->method('beginTransaction');
+        $transactionHandler->expects($this->never())->method('commit');
+        $transactionHandler->expects($this->once())->method('rollback');
+
+        $this->expectExceptionObject($exception);
+        $handler->createDraftFromVersion(23, 2, 14);
+    }
+
+    private function createDraftCreationHandler(
+        ContentGateway $gateway,
+        TransactionHandler $transactionHandler
+    ): Handler & MockObject {
+        $mapper = self::createStub(Mapper::class);
+        $mapper->method('createVersionInfoForContent')->willReturn(
+            new VersionInfo(
+                [
+                    'names' => [],
+                    'versionNo' => self::DRAFT_VERSION_NO,
+                    'initialLanguageCode' => 'eng-GB',
+                    'contentInfo' => new ContentInfo(),
+                ]
+            )
+        );
+        $contentTypeHandler = self::createStub(ContentTypeHandler::class);
+        $contentTypeHandler->method('load')->willReturn(new Type());
+
+        return $this->getMockBuilder(Handler::class)
+            ->setConstructorArgs(
+                [
+                    $gateway,
+                    self::createStub(LocationGateway::class),
+                    $mapper,
+                    self::createStub(FieldHandler::class),
+                    self::createStub(SlugConverter::class),
+                    self::createStub(UrlAliasGateway::class),
+                    $contentTypeHandler,
+                    self::createStub(TreeHandler::class),
+                    self::createStub(LanguageHandler::class),
+                    $transactionHandler,
+                ]
+            )
+            ->onlyMethods(['load'])
+            ->getMock();
     }
 
     public function testLoad(): void
@@ -1556,6 +1636,7 @@ class ContentHandlerTest extends TestCase
                 $this->getContentTypeHandlerMock(),
                 $this->getTreeHandlerMock(),
                 $this->getLanguageHandlerMock(),
+                self::createStub(TransactionHandler::class),
             );
         }
 
@@ -1583,6 +1664,7 @@ class ContentHandlerTest extends TestCase
                     $this->getContentTypeHandlerMock(),
                     $this->getTreeHandlerMock(),
                     $this->getLanguageHandlerMock(),
+                    self::createStub(TransactionHandler::class),
                 ]
             )
             ->onlyMethods(array_values($methods))

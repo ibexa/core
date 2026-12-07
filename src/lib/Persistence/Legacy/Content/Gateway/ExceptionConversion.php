@@ -324,6 +324,15 @@ final class ExceptionConversion extends Gateway
         }
     }
 
+    public function getLastVersionNumberForUpdate(int $contentId): int
+    {
+        try {
+            return $this->innerGateway->getLastVersionNumberForUpdate($contentId);
+        } catch (DBALException | PDOException $e) {
+            throw DatabaseException::wrap($e);
+        }
+    }
+
     public function getAllLocationIds(int $contentId): array
     {
         try {

@@ -14,6 +14,7 @@ use Doctrine\DBAL\ConnectionException;
 use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Query\QueryBuilder as DoctrineQueryBuilder;
 use DOMDocument;
 use DOMElement;
@@ -1046,6 +1047,24 @@ final class DoctrineDatabase extends Gateway
         $statement = $query->executeQuery();
 
         return (int)$statement->fetchOne();
+    }
+
+    public function getLastVersionNumberForUpdate(int $contentId): int
+    {
+        $lockQuery = $this->connection->createQueryBuilder();
+        $lockQuery
+            ->select('id')
+            ->from(self::CONTENT_ITEM_TABLE)
+            ->where('id = :content_id')
+            ->setParameter('content_id', $contentId, ParameterType::INTEGER);
+
+        if (!$this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            $lockQuery->forUpdate();
+        }
+
+        $lockQuery->executeQuery();
+
+        return $this->getLastVersionNumber($contentId);
     }
 
     /**
