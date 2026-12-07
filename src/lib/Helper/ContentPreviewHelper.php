@@ -37,11 +37,9 @@ class ContentPreviewHelper implements SiteAccessAware, ResetInterface
     /** @var bool */
     private $previewActive = false;
 
-    /** @var Content|null */
-    private $previewedContent;
+    private ?Content $previewedContent = null;
 
-    /** @var Location|null */
-    private $previewedLocation;
+    private ?Location $previewedLocation = null;
 
     public function __construct(
         EventDispatcherInterface $eventDispatcher,
