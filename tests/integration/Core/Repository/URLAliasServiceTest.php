@@ -1002,6 +1002,31 @@ class URLAliasServiceTest extends BaseTest
      *
      * @covers \Ibexa\Contracts\Core\Repository\URLAliasService::lookUp()
      */
+    public function testLookUpThrowsNotFoundExceptionForDeletedLocationWithNestedCustomAlias(): void
+    {
+        $repository = $this->getRepository();
+        $locationService = $repository->getLocationService();
+        $urlAliasService = $repository->getURLAliasService();
+
+        $folder = $this->createFolder(['eng-US' => 'Deleted folder'], 2);
+        $folderLocationId = $folder->getContentInfo()->getMainLocationId();
+        self::assertNotNull($folderLocationId);
+
+        $location = $locationService->loadLocation($this->generateId('location', 5));
+        $urlAliasService->createUrlAlias($location, '/Deleted-folder/custom-alias', 'eng-US');
+
+        $locationService->deleteLocation($locationService->loadLocation($folderLocationId));
+
+        $this->expectException(NotFoundException::class);
+
+        $urlAliasService->lookup('/Deleted-folder');
+    }
+
+    /**
+     * Test for the lookUp() method.
+     *
+     * @covers \Ibexa\Contracts\Core\Repository\URLAliasService::lookUp()
+     */
     public function testLookUpResolvesNestedCustomAlias(): void
     {
         $repository = $this->getRepository();
