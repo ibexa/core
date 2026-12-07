@@ -25,8 +25,8 @@ final class ContentPreviewHelperResetTest extends TestCase
     {
         $sharedSiteAccess = new SiteAccess('site');
         $previewHelper = new ContentPreviewHelper(
-            $this->createStub(EventDispatcherInterface::class),
-            $this->createStub(SiteAccessRouterInterface::class)
+            self::createStub(EventDispatcherInterface::class),
+            self::createStub(SiteAccessRouterInterface::class)
         );
         $previewHelper->setSiteAccess($sharedSiteAccess);
         $previewHelper->setPreviewActive(true);
@@ -42,13 +42,13 @@ final class ContentPreviewHelperResetTest extends TestCase
     public function testResetEndsPreviewLeftActive(): void
     {
         $previewHelper = new ContentPreviewHelper(
-            $this->createStub(EventDispatcherInterface::class),
-            $this->createStub(SiteAccessRouterInterface::class)
+            self::createStub(EventDispatcherInterface::class),
+            self::createStub(SiteAccessRouterInterface::class)
         );
         $previewHelper->setSiteAccess(new SiteAccess('site'));
         $previewHelper->setPreviewActive(true);
-        $previewHelper->setPreviewedContent($this->createStub(Content::class));
-        $previewHelper->setPreviewedLocation($this->createStub(Location::class));
+        $previewHelper->setPreviewedContent(self::createStub(Content::class));
+        $previewHelper->setPreviewedLocation(self::createStub(Location::class));
 
         $previewHelper->reset();
 

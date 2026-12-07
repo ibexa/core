@@ -46,7 +46,7 @@ final class SiteAccessServiceResetTest extends TestCase
     {
         return new SiteAccessService(
             new StaticSiteAccessProvider(['site', 'admin', 'site_fr']),
-            $this->createStub(ConfigResolverInterface::class)
+            self::createStub(ConfigResolverInterface::class)
         );
     }
 }
