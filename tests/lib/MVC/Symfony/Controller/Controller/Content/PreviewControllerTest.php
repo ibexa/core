@@ -13,6 +13,7 @@ use Ibexa\Contracts\Core\Repository\Exceptions\Exception;
 use Ibexa\Contracts\Core\Repository\LocationService;
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
 use Ibexa\Contracts\Core\Repository\Values\Content\Location;
+use Ibexa\Core\Base\Exceptions\BadStateException;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
 use Ibexa\Core\Base\Exceptions\UnauthorizedException;
 use Ibexa\Core\Helper\ContentPreviewHelper;
@@ -20,6 +21,8 @@ use Ibexa\Core\Helper\PreviewLocationProvider;
 use Ibexa\Core\MVC\Symfony\Controller\Content\PreviewController;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\View\CustomLocationControllerChecker;
+use Ibexa\Core\Repository\Values\Content\Location as CoreLocation;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -72,7 +75,7 @@ final class PreviewControllerTest extends TestCase
         $this->logger = $this->createMock(LoggerInterface::class);
     }
 
-    protected function getPreviewController(): PreviewController
+    protected function getPreviewController(bool $debugMode = false): PreviewController
     {
         return new PreviewController(
             $this->contentService,
@@ -82,7 +85,7 @@ final class PreviewControllerTest extends TestCase
             $this->authorizationChecker,
             $this->locationProvider,
             $this->controllerChecker,
-            false,
+            $debugMode,
             $this->logger
         );
     }
@@ -172,6 +175,78 @@ final class PreviewControllerTest extends TestCase
             ->with('Location (42) not found or not available in requested language (eng-GB) when loading the preview page');
 
         $controller->previewContentAction(new Request(), $contentId, $versionNo, $lang, 'test');
+    }
+
+    public function testPreviewDoesNotRestoreConfigScopeWhenChangingItFails(): void
+    {
+        $content = self::createStub(Content::class);
+        $this->contentService->method('loadContent')->willReturn($content);
+        $this->locationProvider->method('loadMainLocationByContent')->willReturn(self::createStub(Location::class));
+        $this->authorizationChecker->method('isGranted')->willReturn(true);
+        $this->previewHelper->method('getOriginalSiteAccess')->willReturn(new SiteAccess('foo'));
+
+        $exception = new InvalidArgumentException('Invalid SiteAccess name provided for reverse matching: undefined_sa');
+        $this->previewHelper
+            ->expects($this->once())
+            ->method('changeConfigScope')
+            ->with('undefined_sa')
+            ->willThrowException($exception);
+
+        $this->previewHelper
+            ->expects($this->never())
+            ->method('restoreConfigScope');
+
+        $previewActiveStates = [];
+        $this->previewHelper
+            ->expects($this->exactly(2))
+            ->method('setPreviewActive')
+            ->willReturnCallback(static function (bool $previewActive) use (&$previewActiveStates): void {
+                $previewActiveStates[] = $previewActive;
+            });
+
+        try {
+            $this->getPreviewController()->previewContentAction(new Request(), 123, 1, 'eng-GB', 'undefined_sa');
+            self::fail('The changeConfigScope() exception should propagate');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame($exception, $e);
+        }
+
+        self::assertSame([true, false], $previewActiveStates);
+    }
+
+    /**
+     * @return iterable<string, array{\Exception, bool, class-string<\Throwable>|null}>
+     */
+    public static function getDataForTestPreviewRestoresConfigScopeWhenSubRequestFails(): iterable
+    {
+        yield 'generic error turned into a response' => [new InvalidArgumentException('Sub-request failed'), false, null];
+        yield 'generic error rethrown in debug mode' => [new InvalidArgumentException('Sub-request failed'), true, BadStateException::class];
+        yield 'not found error rethrown in debug mode' => [new NotFoundException('Location', 456), true, BadStateException::class];
+    }
+
+    /**
+     * @param class-string<\Throwable>|null $expectedException
+     */
+    #[DataProvider('getDataForTestPreviewRestoresConfigScopeWhenSubRequestFails')]
+    public function testPreviewRestoresConfigScopeWhenSubRequestFails(
+        \Exception $subRequestException,
+        bool $debugMode,
+        ?string $expectedException
+    ): void {
+        $content = self::createStub(Content::class);
+        $location = new CoreLocation(['id' => 456]);
+        $previewSiteAccess = new SiteAccess('test', 'preview');
+
+        $this->contentService->method('loadContent')->willReturn($content);
+        $this->locationProvider->method('loadMainLocationByContent')->willReturn($location);
+        $this->authorizationChecker->method('isGranted')->willReturn(true);
+        $this->configurePreviewHelper($content, $location, new SiteAccess('foo'), $previewSiteAccess);
+        $this->httpKernel->method('handle')->willThrowException($subRequestException);
+
+        if ($expectedException !== null) {
+            $this->expectException($expectedException);
+        }
+        $this->getPreviewController($debugMode)->previewContentAction(new Request(), 123, 1, 'eng-GB', $previewSiteAccess->name);
     }
 
     /**
@@ -373,7 +448,7 @@ final class PreviewControllerTest extends TestCase
         }
 
         $this->previewHelper
-            ->expects($this->once())
+            ->expects($previewSiteAccess !== null ? $this->once() : $this->never())
             ->method('restoreConfigScope')
         ;
     }
