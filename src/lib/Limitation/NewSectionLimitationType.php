@@ -76,8 +76,8 @@ class NewSectionLimitationType extends AbstractPersistenceLimitationType impleme
                     "limitationValues[%key%] => '%value%' does not exist in the backend",
                     null,
                     [
-                        'value' => $id,
-                        'key' => $key,
+                        '%value%' => $id,
+                        '%key%' => $key,
                     ]
                 );
             }

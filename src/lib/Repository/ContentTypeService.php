@@ -854,7 +854,11 @@ class ContentTypeService implements ContentTypeServiceInterface
 
         if ($fieldDefinitionCreateStruct->isSearchable && !$fieldType->isSearchable()) {
             $validationErrors[] = new ValidationError(
-                "FieldType '{$fieldDefinitionCreateStruct->fieldTypeIdentifier}' is not searchable"
+                "FieldType '%fieldTypeIdentifier%' is not searchable",
+                null,
+                [
+                    '%fieldTypeIdentifier%' => $fieldDefinitionCreateStruct->fieldTypeIdentifier,
+                ]
             );
         }
 

@@ -54,8 +54,8 @@ final class ChangeOwnerLimitationType extends AbstractPersistenceLimitationType 
                 "limitationValues[%key%] => '%value%' must be an integer",
                 null,
                 [
-                    'value' => $value,
-                    'key' => $key,
+                    '%value%' => $value,
+                    '%key%' => $key,
                 ]
             );
         }

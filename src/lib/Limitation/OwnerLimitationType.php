@@ -74,8 +74,8 @@ class OwnerLimitationType extends AbstractPersistenceLimitationType implements S
                     "limitationValues[%key%] => '%value%' must be either 1 (owner) or 2 (session)",
                     null,
                     [
-                        'value' => $value,
-                        'key' => $key,
+                        '%value%' => $value,
+                        '%key%' => $key,
                     ]
                 );
             }

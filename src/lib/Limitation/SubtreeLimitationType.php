@@ -79,8 +79,8 @@ class SubtreeLimitationType extends AbstractPersistenceLimitationType implements
                     "limitationValues[%key%] => '%value%' does not exist in the backend",
                     null,
                     [
-                        'value' => $path,
-                        'key' => $key,
+                        '%value%' => $path,
+                        '%key%' => $key,
                     ]
                 );
 
@@ -92,9 +92,9 @@ class SubtreeLimitationType extends AbstractPersistenceLimitationType implements
                     "limitationValues[%key%] => '%value%' does not equal Location's path string: '%path_string%'",
                     null,
                     [
-                        'value' => $path,
-                        'key' => $key,
-                        'path_string' => $spiLocation->pathString,
+                        '%value%' => $path,
+                        '%key%' => $key,
+                        '%path_string%' => $spiLocation->pathString,
                     ]
                 );
             }

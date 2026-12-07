@@ -305,6 +305,81 @@ class ISBNTest extends FieldTypeTest
                     new ValidationError('ISBN-10 must be 10 character length', null, [], 'isbn'),
                 ],
             ],
+            [
+                [
+                    'fieldSettings' => [
+                        'isISBN13' => true,
+                    ],
+                ],
+                new ISBNValue('978972251409'),
+                [
+                    new ValidationError(
+                        'ISBN-13 must be 13 digit, digit count is: %count%',
+                        null,
+                        ['%count%' => 12],
+                        'isbn'
+                    ),
+                ],
+            ],
+            [
+                [
+                    'fieldSettings' => [
+                        'isISBN13' => true,
+                    ],
+                ],
+                new ISBNValue('0'),
+                [
+                    new ValidationError(
+                        'ISBN-13 must be 13 digit, digit count is: %count%',
+                        null,
+                        ['%count%' => 1],
+                        'isbn'
+                    ),
+                ],
+            ],
+            [
+                [
+                    'fieldSettings' => [
+                        'isISBN13' => true,
+                    ],
+                ],
+                new ISBNValue('1239722514095'),
+                [
+                    new ValidationError(
+                        'ISBN-13 value must start with 978 or 979, got: %prefix%',
+                        null,
+                        ['%prefix%' => '123'],
+                        'isbn'
+                    ),
+                ],
+            ],
+            [
+                [
+                    'fieldSettings' => [
+                        'isISBN13' => true,
+                    ],
+                ],
+                new ISBNValue('978972251409X'),
+                [
+                    new ValidationError('All ISBN-13 characters need to be numeric', null, [], 'isbn'),
+                ],
+            ],
+            [
+                [
+                    'fieldSettings' => [
+                        'isISBN13' => true,
+                    ],
+                ],
+                new ISBNValue('9789722514096'),
+                [
+                    new ValidationError(
+                        'Bad checksum, last digit of ISBN-13 should be %checkDigit%',
+                        null,
+                        ['%checkDigit%' => 5],
+                        'isbn'
+                    ),
+                ],
+            ],
         ];
     }
 }

@@ -30,6 +30,8 @@ class Type extends FieldType implements TranslationContainerInterface
     public const ISBN13_PREFIX_978 = '978';
     public const ISBN13_PREFIX_979 = '979';
 
+    private const ISBN_TARGET = 'isbn';
+
     protected $settingsSchema = [
         'isISBN13' => [
             'type' => 'boolean',
@@ -148,7 +150,7 @@ class Type extends FieldType implements TranslationContainerInterface
                 'ISBN-10 must be 10 character length',
                 null,
                 [],
-                'isbn'
+                self::ISBN_TARGET
             );
         } elseif (strlen($isbnTestNumber) === 10) {
             // ISBN-10 check
@@ -157,18 +159,14 @@ class Type extends FieldType implements TranslationContainerInterface
                     'ISBN value must be in a valid ISBN-10 format',
                     null,
                     [],
-                    'isbn'
+                    self::ISBN_TARGET
                 );
             }
         } else {
             // ISBN-13 check
-            if (!$this->validateISBN13Checksum($isbnTestNumber, $error)) {
-                $validationErrors[] = new ValidationError(
-                    $error,
-                    null,
-                    [],
-                    'isbn'
-                );
+            $validationError = $this->validateISBN13Checksum($isbnTestNumber);
+            if ($validationError !== null) {
+                $validationErrors[] = $validationError;
             }
         }
 
@@ -304,30 +302,30 @@ class Type extends FieldType implements TranslationContainerInterface
      *  Validates the ISBN-13 number.
      *
      * @param string $isbnNr A string containing the number without any dashes.
-     * @param string $error is used to send back an error message that will be shown to the user if the
-     *                      ISBN number validated.
-     *
-     * @return bool
      */
-    private function validateISBN13Checksum(
-        $isbnNr,
-        &$error
-    ) {
-        if (!$isbnNr) {
-            return false;
-        }
-
+    private function validateISBN13Checksum(string $isbnNr): ?ValidationError
+    {
         if (strlen($isbnNr) !== self::ISBN13_LENGTH) {
-            $error = 'ISBN-13 must be 13 digit, digit count is: ' . strlen($isbnNr);
-
-            return false;
+            return new ValidationError(
+                'ISBN-13 must be 13 digit, digit count is: %count%',
+                null,
+                [
+                    '%count%' => strlen($isbnNr),
+                ],
+                self::ISBN_TARGET
+            );
         }
 
         if (substr($isbnNr, 0, self::ISBN13_PREFIX_LENGTH) !== self::ISBN13_PREFIX_978 &&
              substr($isbnNr, 0, self::ISBN13_PREFIX_LENGTH) !== self::ISBN13_PREFIX_979) {
-            $error = 'ISBN-13 value must start with 978 or 979, got: ' . substr($isbnNr, 0, self::ISBN13_PREFIX_LENGTH);
-
-            return false;
+            return new ValidationError(
+                'ISBN-13 value must start with 978 or 979, got: %prefix%',
+                null,
+                [
+                    '%prefix%' => substr($isbnNr, 0, self::ISBN13_PREFIX_LENGTH),
+                ],
+                self::ISBN_TARGET
+            );
         }
 
         $checksum13 = 0;
@@ -337,9 +335,12 @@ class Type extends FieldType implements TranslationContainerInterface
         for ($i = 0; $i < self::ISBN13_LENGTH; ++$i) {
             $val = $isbnNr[$i];
             if (!is_numeric($isbnNr[$i])) {
-                $error = 'All ISBN-13 characters need to be numeric';
-
-                return false;
+                return new ValidationError(
+                    'All ISBN-13 characters need to be numeric',
+                    null,
+                    [],
+                    self::ISBN_TARGET
+                );
             }
             $checksum13 = $checksum13 + $weight13 * $val;
             $weight13 = ($weight13 + 2) % 4;
@@ -347,13 +348,19 @@ class Type extends FieldType implements TranslationContainerInterface
         if (($checksum13 % 10) !== 0) {
             // Calculate the last digit from the 12 first numbers.
             $checkDigit = (10 - (($checksum13 - (($weight13 + 2) % 4) * $val) % 10)) % 10;
-            //bad checksum
-            $error = 'Bad checksum, last digit of ISBN-13 should be ' . $checkDigit;
 
-            return false;
+            //bad checksum
+            return new ValidationError(
+                'Bad checksum, last digit of ISBN-13 should be %checkDigit%',
+                null,
+                [
+                    '%checkDigit%' => $checkDigit,
+                ],
+                self::ISBN_TARGET
+            );
         }
 
-        return true;
+        return null;
     }
 
     public static function getTranslationMessages(): array
