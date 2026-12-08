@@ -8,7 +8,7 @@
 namespace Ibexa\Bundle\IO\DependencyInjection\ConfigurationFactory\BinarydataHandler;
 
 use Ibexa\Bundle\IO\DependencyInjection\ConfigurationFactory\Flysystem as BaseFactory;
-use Ibexa\Core\IO\Flysystem\RangeReader\RangeReaderInterface;
+use Ibexa\Contracts\Core\IO\Flysystem\RangeReaderInterface;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\DependencyInjection\Definition as ServiceDefinition;
 use Symfony\Component\DependencyInjection\Reference;

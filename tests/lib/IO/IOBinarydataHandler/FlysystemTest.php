@@ -9,9 +9,9 @@ declare(strict_types=1);
 namespace Ibexa\Tests\Core\IO\IOBinarydataHandler;
 
 use Ibexa\Contracts\Core\IO\BinaryFileCreateStruct as SPIBinaryFileCreateStruct;
+use Ibexa\Contracts\Core\IO\Flysystem\RangeReaderInterface;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException;
 use Ibexa\Core\IO\Exception\BinaryFileNotFoundException;
-use Ibexa\Core\IO\Flysystem\RangeReader\RangeReaderInterface;
 use Ibexa\Core\IO\IOBinarydataHandler;
 use Ibexa\Core\IO\IOBinarydataHandler\Flysystem;
 use League\Flysystem\FilesystemOperator;

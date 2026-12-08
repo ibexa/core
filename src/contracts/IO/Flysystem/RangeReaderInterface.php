@@ -6,7 +6,7 @@
  */
 declare(strict_types=1);
 
-namespace Ibexa\Core\IO\Flysystem\RangeReader;
+namespace Ibexa\Contracts\Core\IO\Flysystem;
 
 use League\Flysystem\FilesystemException;
 

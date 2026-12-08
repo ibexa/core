@@ -10,8 +10,8 @@ namespace Ibexa\Tests\Integration\IO\Flysystem;
 
 use Ibexa\Bundle\IO\ApiLoader\HandlerRegistry;
 use Ibexa\Bundle\IO\IbexaIOBundle;
+use Ibexa\Contracts\Core\IO\Flysystem\RangeReaderInterface;
 use Ibexa\Contracts\Core\Test\IbexaTestKernel;
-use Ibexa\Core\IO\Flysystem\RangeReader\RangeReaderInterface;
 use League\Flysystem\InMemory\InMemoryFilesystemAdapter;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;

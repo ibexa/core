@@ -9,8 +9,8 @@ declare(strict_types=1);
 namespace Ibexa\Tests\Integration\IO\Flysystem;
 
 use Ibexa\Bundle\IO\ApiLoader\HandlerRegistry;
+use Ibexa\Contracts\Core\IO\Flysystem\RangeReaderInterface;
 use Ibexa\Contracts\Core\Test\IbexaKernelTestCase;
-use Ibexa\Core\IO\Flysystem\RangeReader\RangeReaderInterface;
 use Ibexa\Core\IO\RangeAwareIOBinarydataHandlerInterface;
 
 /**
