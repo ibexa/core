@@ -60,8 +60,7 @@ class ContentViewBuilder implements ViewBuilder
     /** @var ContentInfoLocationLoader */
     private $locationLoader;
 
-    /** @var LocationResolver */
-    private $locationResolver;
+    private LocationResolver $locationResolver;
 
     public function __construct(
         Repository $repository,
