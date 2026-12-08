@@ -172,13 +172,17 @@ class OwnerLimitationTest extends BaseLimitationTest
         $contentService->deleteVersion($draft->getVersionInfo());
         /* END: Use Case */
 
-        $this->expectNotToPerformAssertions();
+        $this->expectException(NotFoundException::class);
+        $repository->sudo(static function () use ($contentService, $draft): void {
+            $contentService->loadVersionInfo(
+                $draft->contentInfo,
+                $draft->getVersionInfo()->versionNo
+            );
+        });
     }
 
     public function testOwnerLimitationForbidsVersionRemoveForDraftCreatedByAnotherUser(): void
     {
-        $this->expectException(UnauthorizedException::class);
-
         $repository = $this->getRepository();
         $permissionResolver = $repository->getPermissionResolver();
         $contentService = $repository->getContentService();
@@ -194,14 +198,13 @@ class OwnerLimitationTest extends BaseLimitationTest
 
         // This call fails with an UnauthorizedException, because $user neither owns
         // the Content nor created this particular draft/version
+        $this->expectException(UnauthorizedException::class);
         $contentService->deleteVersion($draft->getVersionInfo());
         /* END: Use Case */
     }
 
     public function testOwnerLimitationForbidsVersionRemoveForOwnLastDraftOfContentOwnedByAnotherUser(): void
     {
-        $this->expectException(UnauthorizedException::class);
-
         $repository = $this->getRepository();
         $permissionResolver = $repository->getPermissionResolver();
         $contentService = $repository->getContentService();
