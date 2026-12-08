@@ -75,8 +75,8 @@ class StatusLimitationType implements SPILimitationTypeInterface
                     "limitationValues[%key%] => '%value%' does not exist in the backend",
                     null,
                     [
-                        'value' => $status,
-                        'key' => $key,
+                        '%value%' => $status,
+                        '%key%' => $key,
                     ]
                 );
             }

@@ -23,6 +23,7 @@ class UserPasswordValidator
     private const AT_LEAST_ONE_UPPER_CASE_CHARACTER_REGEX = '/\p{Lu}/u';
     private const AT_LEAST_ONE_NUMERIC_CHARACTER_REGEX = '/\pN/u';
     private const AT_LEAST_ONE_NON_ALPHANUMERIC_CHARACTER_REGEX = '/[^\p{Ll}\p{Lu}\pL\pN]/u';
+    private const PASSWORD_TARGET = 'password';
 
     /** @var array */
     private $constraints;
@@ -49,30 +50,58 @@ class UserPasswordValidator
         $errors = [];
 
         if (!$this->isLongEnough($password)) {
-            $errors[] = $this->createValidationError('User password must be at least %length% characters long', [
-                '%length%' => $this->constraints['minLength'],
-            ]);
+            $errors[] = new ValidationError(
+                'User password must be at least %length% characters long',
+                null,
+                [
+                    '%length%' => $this->constraints['minLength'],
+                ],
+                self::PASSWORD_TARGET
+            );
         }
 
         if (!$this->containsAtLeastOneLowerCaseCharacter($password)) {
-            $errors[] = $this->createValidationError('User password must include at least one lower case letter');
+            $errors[] = new ValidationError(
+                'User password must include at least one lower case letter',
+                null,
+                [],
+                self::PASSWORD_TARGET
+            );
         }
 
         if (!$this->containsAtLeastOneUpperCaseCharacter($password)) {
-            $errors[] = $this->createValidationError('User password must include at least one upper case letter');
+            $errors[] = new ValidationError(
+                'User password must include at least one upper case letter',
+                null,
+                [],
+                self::PASSWORD_TARGET
+            );
         }
 
         if (!$this->containsAtLeastOneNumericCharacter($password)) {
-            $errors[] = $this->createValidationError('User password must include at least one number');
+            $errors[] = new ValidationError(
+                'User password must include at least one number',
+                null,
+                [],
+                self::PASSWORD_TARGET
+            );
         }
 
         if (!$this->containsAtLeastOneNonAlphanumericCharacter($password)) {
-            $errors[] = $this->createValidationError('User password must include at least one special character');
+            $errors[] = new ValidationError(
+                'User password must include at least one special character',
+                null,
+                [],
+                self::PASSWORD_TARGET
+            );
         }
 
         if ($this->isCompromised($password)) {
-            $errors[] = $this->createValidationError(
-                'This password has been leaked in a data breach, it must not be used. Please use another password.'
+            $errors[] = new ValidationError(
+                'This password has been leaked in a data breach, it must not be used. Please use another password.',
+                null,
+                [],
+                self::PASSWORD_TARGET
             );
         }
 
@@ -186,21 +215,6 @@ class UserPasswordValidator
         }
 
         return false;
-    }
-
-    /**
-     * Creates a validation error with given messages and placeholders.
-     *
-     * @param string $message
-     * @param array $values
-     *
-     * @return ValidationError
-     */
-    private function createValidationError(
-        string $message,
-        array $values = []
-    ): ValidationError {
-        return new ValidationError($message, null, $values, 'password');
     }
 }
 

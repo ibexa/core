@@ -78,8 +78,8 @@ class UserGroupLimitationType extends AbstractPersistenceLimitationType implemen
                     "limitationValues[%key%] => '%value%' must be 1 (owner)",
                     null,
                     [
-                        'value' => $value,
-                        'key' => $key,
+                        '%value%' => $value,
+                        '%key%' => $key,
                     ]
                 );
             }
