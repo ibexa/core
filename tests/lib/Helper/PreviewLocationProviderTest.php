@@ -103,7 +103,7 @@ class PreviewLocationProviderTest extends TestCase
         $this->assertSame($content, $location->getContent());
     }
 
-    public function testGetPreviewLocationFallsBackToReadableLocation(): void
+    public function testLoadReadableLocationByContentFallsBackToReadableLocation(): void
     {
         $contentId = 123;
         $mainLocationId = 456;
@@ -111,12 +111,6 @@ class PreviewLocationProviderTest extends TestCase
         $content = $this->getContentMock($contentId, $mainLocationId, true);
 
         $readableLocation = new Location(['id' => $readableLocationId]);
-
-        $this->contentService
-            ->expects($this->once())
-            ->method('loadContent')
-            ->with($contentId)
-            ->willReturn($content);
 
         $this->locationService
             ->expects($this->once())
@@ -131,7 +125,27 @@ class PreviewLocationProviderTest extends TestCase
 
         $this->locationHandler->expects($this->never())->method('loadParentLocationsForDraftContent');
 
-        $this->assertSame($readableLocation, $this->provider->loadMainLocation($contentId));
+        $this->assertSame($readableLocation, $this->provider->loadReadableLocationByContent($content));
+    }
+
+    public function testLoadMainLocationByContentKeepsLoadingTheMainLocation(): void
+    {
+        $contentId = 123;
+        $mainLocationId = 456;
+        $content = $this->getContentMock($contentId, $mainLocationId, true);
+
+        $mainLocation = new Location(['id' => $mainLocationId]);
+
+        $this->locationService
+            ->expects($this->once())
+            ->method('loadLocation')
+            ->with($mainLocationId)
+            ->willReturn($mainLocation);
+
+        $this->locationService->expects($this->never())->method('loadLocations');
+        $this->locationHandler->expects($this->never())->method('loadParentLocationsForDraftContent');
+
+        $this->assertSame($mainLocation, $this->provider->loadMainLocationByContent($content));
     }
 
     public function testGetPreviewLocationNoLocation()
