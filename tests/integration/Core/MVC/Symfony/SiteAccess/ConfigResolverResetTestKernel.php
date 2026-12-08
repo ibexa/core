@@ -36,21 +36,23 @@ final class ConfigResolverResetTestKernel extends IbexaTestKernel
         parent::registerContainerConfiguration($loader);
 
         $loader->load(static function (ContainerBuilder $container): void {
-            $container->setParameter('ibexa.site_access.list', array_keys(self::LANGUAGES));
+            $system = [];
             $groups = [];
-            $groupsBySiteAccess = [];
             foreach (self::LANGUAGES as $siteAccessName => $languages) {
                 $groupName = $siteAccessName . '_group';
                 $groups[$groupName] = [$siteAccessName];
-                $groupsBySiteAccess[$siteAccessName] = [$groupName];
-                $container->setParameter("ibexa.site_access.config.$siteAccessName.languages", $languages);
-                $container->setParameter(
-                    "ibexa.site_access.config.$groupName.anonymous_user_id",
-                    self::ANONYMOUS_USER_IDS[$siteAccessName]
-                );
+                $system[$siteAccessName] = ['languages' => $languages];
+                $system[$groupName] = ['anonymous_user_id' => self::ANONYMOUS_USER_IDS[$siteAccessName]];
             }
-            $container->setParameter('ibexa.site_access.groups', $groups);
-            $container->setParameter('ibexa.site_access.groups_by_site_access', $groupsBySiteAccess);
+            $container->loadFromExtension('ibexa', [
+                'siteaccess' => [
+                    'default_siteaccess' => self::FIRST_SITE_ACCESS,
+                    'list' => array_keys(self::LANGUAGES),
+                    'groups' => $groups,
+                    'match' => ['URIElement' => 1],
+                ],
+                'system' => $system,
+            ]);
         });
     }
 }
