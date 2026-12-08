@@ -7,6 +7,7 @@
 
 namespace Ibexa\Tests\Integration\Core\Repository\Values\User\Limitation;
 
+use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException;
 use Ibexa\Contracts\Core\Repository\Exceptions\UnauthorizedException;
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
@@ -230,8 +231,33 @@ class OwnerLimitationTest extends BaseLimitationTest
 
         // This call fails with an UnauthorizedException, because removing the only version
         // removes the whole Content item, which $user does not own
+        $this->expectException(UnauthorizedException::class);
         $contentService->deleteVersion($versionInfo);
         /* END: Use Case */
+    }
+
+    public function testVersionRemoveReloadsVersionInfoInsteadOfTrustingStaleDraft(): void
+    {
+        $repository = $this->getRepository();
+        $permissionResolver = $repository->getPermissionResolver();
+        $contentService = $repository->getContentService();
+
+        $content = $this->createWikiPage();
+
+        $user = $this->createUserWithVersionRemoveOwnerLimitation();
+
+        $permissionResolver->setCurrentUserReference($user);
+
+        $draft = $contentService->createContentDraft($content->contentInfo);
+        $staleVersionInfo = $draft->getVersionInfo();
+
+        // The draft gets published after $user loaded it, so $staleVersionInfo still says draft
+        $repository->sudo(static function () use ($contentService, $staleVersionInfo): void {
+            $contentService->publishVersion($staleVersionInfo);
+        });
+
+        $this->expectException(BadStateException::class);
+        $contentService->deleteVersion($staleVersionInfo);
     }
 
     public function testOwnerLimitationGrantsVersionCreatorOnlyForVersionRemoval(): void
