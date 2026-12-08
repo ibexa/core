@@ -451,6 +451,11 @@
         <target>Validator parameter '%parameter%' value must be of integer type</target>
         <note>key: Validator parameter '%parameter%' value must be of integer type</note>
       </trans-unit>
+      <trans-unit id="69787160754bc9debdc7db9a8a9308fcdb18898f" resname="Validator parameter '%parameter%' value must be of numeric type">
+        <source>Validator parameter '%parameter%' value must be of numeric type</source>
+        <target>Validator parameter '%parameter%' value must be of numeric type</target>
+        <note>key: Validator parameter '%parameter%' value must be of numeric type</note>
+      </trans-unit>
       <trans-unit id="f6c1cab69cb480fed52a2b65b83ffb6963696b36" resname="Validator parameter '%parameter%' value must be regex for now">
         <source>Validator parameter '%parameter%' value must be regex for now</source>
         <target>Validator parameter '%parameter%' value must be regex for now</target>

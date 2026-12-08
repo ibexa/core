@@ -11,6 +11,8 @@ use Ibexa\Contracts\Core\Repository\Values\ContentType\FieldDefinition;
 use Ibexa\Core\FieldType\Integer\Value;
 use Ibexa\Core\FieldType\ValidationError;
 use Ibexa\Core\FieldType\Value as BaseValue;
+use JMS\TranslationBundle\Model\Message;
+use JMS\TranslationBundle\Translation\TranslationContainerInterface;
 
 /**
  * Validate ranges of integer value.
@@ -18,8 +20,10 @@ use Ibexa\Core\FieldType\Value as BaseValue;
  * @property int $minIntegerValue The minimum allowed integer value.
  * @property int $maxIntegerValue The maximum allowed integer value.
  */
-class IntegerValueValidator extends BaseNumericValidator
+class IntegerValueValidator extends BaseNumericValidator implements TranslationContainerInterface
 {
+    private const string INTEGER_TYPE_MESSAGE = "Validator parameter '%parameter%' value must be of integer type";
+
     protected $constraints = [
         'minIntegerValue' => null,
         'maxIntegerValue' => null,
@@ -42,9 +46,9 @@ class IntegerValueValidator extends BaseNumericValidator
     ): ?string {
         return match ($name) {
             'minIntegerValue', 'maxIntegerValue' => $value !== null && !is_int($value)
-                ? "Validator parameter '%parameter%' value must be of integer type"
+                ? self::INTEGER_TYPE_MESSAGE
                 : null,
-            default => "Validator parameter '%parameter%' is unknown",
+            default => self::UNKNOWN_PARAMETER_MESSAGE,
         };
     }
 
@@ -82,5 +86,13 @@ class IntegerValueValidator extends BaseNumericValidator
         }
 
         return $isValid;
+    }
+
+    public static function getTranslationMessages(): array
+    {
+        return [
+            Message::create(self::INTEGER_TYPE_MESSAGE, 'ibexa_repository_exceptions'),
+            Message::create(self::UNKNOWN_PARAMETER_MESSAGE, 'ibexa_repository_exceptions'),
+        ];
     }
 }

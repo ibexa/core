@@ -11,6 +11,8 @@ use Ibexa\Contracts\Core\Repository\Values\ContentType\FieldDefinition;
 use Ibexa\Core\FieldType\Float\Value;
 use Ibexa\Core\FieldType\ValidationError;
 use Ibexa\Core\FieldType\Value as BaseValue;
+use JMS\TranslationBundle\Model\Message;
+use JMS\TranslationBundle\Translation\TranslationContainerInterface;
 
 /**
  * Validator to validate ranges in float values.
@@ -21,8 +23,10 @@ use Ibexa\Core\FieldType\Value as BaseValue;
  * @property float $minFloatValue Minimum value for float.
  * @property float $maxFloatValue Maximum value for float.
  */
-class FloatValueValidator extends BaseNumericValidator
+class FloatValueValidator extends BaseNumericValidator implements TranslationContainerInterface
 {
+    private const string NUMERIC_TYPE_MESSAGE = "Validator parameter '%parameter%' value must be of numeric type";
+
     protected $constraints = [
         'minFloatValue' => null,
         'maxFloatValue' => null,
@@ -45,9 +49,9 @@ class FloatValueValidator extends BaseNumericValidator
     ): ?string {
         return match ($name) {
             'minFloatValue', 'maxFloatValue' => $value !== null && !is_numeric($value)
-                ? "Validator parameter '%parameter%' value must be of numeric type"
+                ? self::NUMERIC_TYPE_MESSAGE
                 : null,
-            default => "Validator parameter '%parameter%' is unknown",
+            default => self::UNKNOWN_PARAMETER_MESSAGE,
         };
     }
 
@@ -85,5 +89,13 @@ class FloatValueValidator extends BaseNumericValidator
         }
 
         return $isValid;
+    }
+
+    public static function getTranslationMessages(): array
+    {
+        return [
+            Message::create(self::NUMERIC_TYPE_MESSAGE, 'ibexa_repository_exceptions'),
+            Message::create(self::UNKNOWN_PARAMETER_MESSAGE, 'ibexa_repository_exceptions'),
+        ];
     }
 }

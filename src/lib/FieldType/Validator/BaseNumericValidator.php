@@ -13,6 +13,8 @@ use Ibexa\Core\FieldType\Validator;
 
 abstract class BaseNumericValidator extends Validator
 {
+    protected const string UNKNOWN_PARAMETER_MESSAGE = "Validator parameter '%parameter%' is unknown";
+
     abstract protected function getConstraintsValidationErrorMessage(
         string $name,
         mixed $value
@@ -28,6 +30,7 @@ abstract class BaseNumericValidator extends Validator
             $validationErrorMessage = $this->getConstraintsValidationErrorMessage($name, $value);
             if (null !== $validationErrorMessage) {
                 $validationErrors[] = new ValidationError(
+                    /** @Ignore */
                     $validationErrorMessage,
                     null,
                     [
