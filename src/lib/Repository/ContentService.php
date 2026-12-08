@@ -1895,6 +1895,11 @@ class ContentService implements ContentServiceInterface
     {
         $contentHandler = $this->persistenceHandler->contentHandler();
 
+        // Reload the Version, as the given VersionInfo might be stale (e.g. the draft has been published since)
+        $versionInfo = $this->contentDomainMapper->buildVersionInfoDomainObject(
+            $contentHandler->loadVersionInfo($versionInfo->contentInfo->id, $versionInfo->versionNo)
+        );
+
         if ($versionInfo->isPublished()) {
             throw new BadStateException(
                 '$versionInfo',
