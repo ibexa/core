@@ -7,11 +7,12 @@
 
 namespace Ibexa\Core\Limitation;
 
+use Ibexa\Contracts\Core\FieldType\ValidationError;
 use Ibexa\Contracts\Core\Limitation\Target;
 use Ibexa\Contracts\Core\Limitation\Target\Version;
 use Ibexa\Contracts\Core\Limitation\TargetAwareType as SPITargetAwareLimitationType;
+use Ibexa\Contracts\Core\Persistence\Handler as SPIPersistenceHandler;
 use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException;
-use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException as APINotFoundException;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotImplementedException;
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
 use Ibexa\Contracts\Core\Repository\Values\Content\ContentCreateStruct;
@@ -25,13 +26,22 @@ use Ibexa\Contracts\Core\Repository\Values\User\UserReference as APIUserReferenc
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
-use Ibexa\Core\FieldType\ValidationError;
 
 /**
  * ContentTypeLimitation is a Content limitation.
  */
 class ContentTypeLimitationType extends AbstractPersistenceLimitationType implements SPITargetAwareLimitationType
 {
+    private LimitationValueValidator $limitationValueValidator;
+
+    public function __construct(
+        SPIPersistenceHandler $persistence,
+        LimitationValueValidator $limitationValueValidator
+    ) {
+        parent::__construct($persistence);
+        $this->limitationValueValidator = $limitationValueValidator;
+    }
+
     /**
      * Accepts a Limitation value and checks for structural validity.
      *
@@ -49,11 +59,7 @@ class ContentTypeLimitationType extends AbstractPersistenceLimitationType implem
             throw new InvalidArgumentType('$limitationValue->limitationValues', 'array', $limitationValue->limitationValues);
         }
 
-        foreach ($limitationValue->limitationValues as $key => $id) {
-            if (!is_string($id) && !is_int($id)) {
-                throw new InvalidArgumentType("\$limitationValue->limitationValues[{$key}]", 'int|string', $id);
-            }
-        }
+        $this->limitationValueValidator->acceptIntOrStringValues($limitationValue);
     }
 
     /**
@@ -63,27 +69,14 @@ class ContentTypeLimitationType extends AbstractPersistenceLimitationType implem
      *
      * @param APILimitationValue $limitationValue
      *
-     * @return \Ibexa\Contracts\Core\FieldType\ValidationError[]
+     * @return list<ValidationError>
      */
     public function validate(APILimitationValue $limitationValue)
     {
-        $validationErrors = [];
-        foreach ($limitationValue->limitationValues as $key => $id) {
-            try {
-                $this->persistence->contentTypeHandler()->load($id);
-            } catch (APINotFoundException $e) {
-                $validationErrors[] = new ValidationError(
-                    "limitationValues[%key%] => '%value%' does not exist in the backend",
-                    null,
-                    [
-                        '%value%' => $id,
-                        '%key%' => $key,
-                    ]
-                );
-            }
-        }
-
-        return $validationErrors;
+        return $this->limitationValueValidator->validateValuesExist(
+            $limitationValue,
+            fn ($id) => $this->persistence->contentTypeHandler()->load($id)
+        );
     }
 
     /**

@@ -10,6 +10,7 @@ namespace Ibexa\Core\Limitation;
 use Ibexa\Contracts\Core\FieldType\ValidationError;
 use Ibexa\Contracts\Core\Limitation\Type as SPILimitationTypeInterface;
 use Ibexa\Contracts\Core\Persistence\Content\Location as SPILocation;
+use Ibexa\Contracts\Core\Persistence\Handler as SPIPersistenceHandler;
 use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotImplementedException;
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
@@ -31,6 +32,16 @@ use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
  */
 class ParentDepthLimitationType extends AbstractPersistenceLimitationType implements SPILimitationTypeInterface
 {
+    private LimitationValueValidator $limitationValueValidator;
+
+    public function __construct(
+        SPIPersistenceHandler $persistence,
+        LimitationValueValidator $limitationValueValidator
+    ) {
+        parent::__construct($persistence);
+        $this->limitationValueValidator = $limitationValueValidator;
+    }
+
     /**
      * Accepts a Limitation value and checks for structural validity.
      *
@@ -48,14 +59,7 @@ class ParentDepthLimitationType extends AbstractPersistenceLimitationType implem
             throw new InvalidArgumentType('$limitationValue->limitationValues', 'array', $limitationValue->limitationValues);
         }
 
-        foreach ($limitationValue->limitationValues as $key => $value) {
-            // Cast integers passed as string to int
-            if (is_string($value) && ctype_digit($value)) {
-                $limitationValue->limitationValues[$key] = (int)$value;
-            } elseif (!is_int($value)) {
-                throw new InvalidArgumentType("\$limitationValue->limitationValues[{$key}]", 'int', $value);
-            }
-        }
+        $this->limitationValueValidator->acceptIntValues($limitationValue);
     }
 
     /**

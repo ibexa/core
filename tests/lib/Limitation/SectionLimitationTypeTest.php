@@ -23,6 +23,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\SectionLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Limitation\SectionLimitationType;
 use Ibexa\Core\Repository\Values\Content\ContentCreateStruct;
 use Ibexa\Core\Repository\Values\Content\Location;
@@ -59,7 +60,7 @@ class SectionLimitationTypeTest extends Base
      */
     public function testConstruct()
     {
-        return new SectionLimitationType($this->getPersistenceMock());
+        return new SectionLimitationType($this->getPersistenceMock(), new LimitationValueValidator());
     }
 
     /**
