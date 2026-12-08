@@ -2528,8 +2528,6 @@ class UrlAliasTest extends BaseServiceMockTest
 
     public function testLookupThrowsNotFoundExceptionForVirtualAlias(): void
     {
-        $this->expectException(NotFoundException::class);
-
         $urlAliasService = $this->getPartlyMockedURLAliasServiceService();
 
         $this->urlAliasHandler
@@ -2555,6 +2553,8 @@ class UrlAliasTest extends BaseServiceMockTest
                     ]
                 )
             );
+
+        $this->expectException(NotFoundException::class);
 
         $urlAliasService->lookup('red/blue');
     }
