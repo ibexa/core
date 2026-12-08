@@ -27,11 +27,9 @@ class PreviewLocationProvider
 {
     private LocationService $locationService;
 
-    /** @var ContentService */
-    private $contentService;
+    private ContentService $contentService;
 
-    /** @var PersistenceLocationHandler */
-    private $locationHandler;
+    private PersistenceLocationHandler $locationHandler;
 
     private LocationResolver $locationResolver;
 
