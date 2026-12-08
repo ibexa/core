@@ -387,7 +387,7 @@ class LanguageService implements LanguageServiceInterface
     /**
      * Returns a configured list of prioritized languageCodes.
      *
-     * @deprecated 6.0 To be removed in 7.0. Use {@see getConfiguredLanguageCodes()} instead.
+     * @deprecated 6.0 To be removed in 7.0. Use {@see LanguageService::getConfiguredLanguageCodes()} instead.
      *
      * @return string[]
      */

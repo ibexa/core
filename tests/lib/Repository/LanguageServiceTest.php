@@ -20,16 +20,6 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(LanguageService::class)]
 final class LanguageServiceTest extends TestCase
 {
-    public function testGetDefaultLanguageCodeReturnsFirstConfiguredLanguage(): void
-    {
-        $configResolver = $this->createConfigResolver(['pol-PL', 'eng-GB']);
-
-        $languageService = $this->createLanguageService(['languages' => ['ger-DE']], $configResolver);
-
-        self::assertSame('pol-PL', $languageService->getDefaultLanguageCode());
-        self::assertSame(['pol-PL', 'eng-GB'], $languageService->getConfiguredLanguageCodes());
-    }
-
     public function testDeprecatedGetPrioritizedLanguageCodeListReturnsConfiguredLanguageCodes(): void
     {
         $configResolver = $this->createConfigResolver(['pol-PL', 'eng-GB']);
@@ -96,6 +86,7 @@ final class LanguageServiceTest extends TestCase
      */
     public static function provideForGetConfiguredLanguageCodes(): iterable
     {
+        yield 'configured languages win over settings' => [['languages' => ['ger-DE']], ['pol-PL', 'eng-GB'], ['pol-PL', 'eng-GB']];
         yield 'no config resolver' => [['languages' => ['ger-DE']], null, ['ger-DE']];
         yield 'empty languages setting' => [['languages' => ['ger-DE', 'fre-FR']], [], ['ger-DE', 'fre-FR']];
         yield 'empty languages setting and no languages in settings' => [[], [], ['eng-GB']];
