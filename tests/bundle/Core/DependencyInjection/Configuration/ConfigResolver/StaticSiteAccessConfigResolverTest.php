@@ -41,6 +41,17 @@ class StaticSiteAccessConfigResolverTest extends ConfigResolverTest
     {
         return self::EXISTING_SA_NAME;
     }
+
+    public function testResetFallsBackToCurrentSiteAccess(): void
+    {
+        $resolver = $this->getResolver();
+        self::assertInstanceOf(StaticSiteAccessConfigResolver::class, $resolver);
+        $resolver->setDefaultScope(self::UNDEFINED_SA_NAME);
+
+        $resolver->reset();
+
+        self::assertSame(self::EXISTING_SA_NAME, $resolver->getDefaultScope());
+    }
 }
 
 class_alias(StaticSiteAccessConfigResolverTest::class, 'eZ\Bundle\EzPublishCoreBundle\Tests\DependencyInjection\Configuration\ConfigResolver\StaticSiteAccessConfigResolverTest');

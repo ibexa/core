@@ -39,12 +39,12 @@ final class ConfigResolverResetTest extends IbexaKernelTestCase
     {
         $this->handleRequest(self::FIRST);
         $this->changeScope(self::SECOND, MVCEvents::CONFIG_SCOPE_CHANGE);
-        self::assertSame(['ger-DE'], $this->getLanguages());
+        self::assertConfigOf(self::SECOND);
 
         $this->resetServices();
         $this->handleRequest(self::FIRST);
 
-        self::assertSame(['eng-GB'], $this->getLanguages());
+        self::assertConfigOf(self::FIRST);
     }
 
     public function testNextRequestAfterRestoredPreviewResolvesItsOwnConfig(): void
@@ -56,7 +56,7 @@ final class ConfigResolverResetTest extends IbexaKernelTestCase
         $this->resetServices();
         $this->handleRequest(self::SECOND);
 
-        self::assertSame(['ger-DE'], $this->getLanguages());
+        self::assertConfigOf(self::SECOND);
     }
 
     /**
@@ -83,14 +83,21 @@ final class ConfigResolverResetTest extends IbexaKernelTestCase
     }
 
     /**
-     * @return string[]
+     * `languages` is resolved on the SiteAccess scope, `anonymous_user_id` on the SiteAccess group scope.
      */
-    private function getLanguages(): array
+    private static function assertConfigOf(string $siteAccessName): void
     {
         $configResolver = self::getContainer()->get('ibexa.config.resolver');
         self::assertInstanceOf(ConfigResolverInterface::class, $configResolver);
 
-        return $configResolver->getParameter('languages');
+        self::assertSame(
+            ConfigResolverResetTestKernel::LANGUAGES[$siteAccessName],
+            $configResolver->getParameter('languages')
+        );
+        self::assertSame(
+            ConfigResolverResetTestKernel::ANONYMOUS_USER_IDS[$siteAccessName],
+            $configResolver->getParameter('anonymous_user_id')
+        );
     }
 
     private function resetServices(): void
