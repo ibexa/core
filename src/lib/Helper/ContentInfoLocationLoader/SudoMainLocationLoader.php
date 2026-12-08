@@ -29,14 +29,15 @@ class SudoMainLocationLoader implements ContentInfoLocationLoader
 
     public function loadLocation(ContentInfo $contentInfo)
     {
-        if (null === $contentInfo->mainLocationId) {
+        $mainLocationId = $contentInfo->getMainLocationId();
+        if (null === $mainLocationId) {
             throw new NotFoundException('main location of content', $contentInfo->id);
         }
 
         try {
             return $this->repository->sudo(
-                static function (Repository $repository) use ($contentInfo): Location {
-                    return $repository->getLocationService()->loadLocation($contentInfo->mainLocationId);
+                static function (Repository $repository) use ($mainLocationId): Location {
+                    return $repository->getLocationService()->loadLocation($mainLocationId);
                 }
             );
         } catch (Exception $e) {

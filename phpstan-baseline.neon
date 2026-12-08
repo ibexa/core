@@ -2971,12 +2971,6 @@ parameters:
 			path: src/bundle/RepositoryInstaller/Installer/DbBasedInstaller.php
 
 		-
-			message: '#^Method Ibexa\\Bundle\\RepositoryInstaller\\Installer\\DbBasedInstaller\:\:getKernelSQLFileForDBMS\(\) should return string but returns string\|false\.$#'
-			identifier: return.type
-			count: 1
-			path: src/bundle/RepositoryInstaller/Installer/DbBasedInstaller.php
-
-		-
 			message: '#^Method Ibexa\\Bundle\\RepositoryInstaller\\Installer\\DbBasedInstaller\:\:runQueriesFromFile\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -6507,12 +6501,6 @@ parameters:
 		-
 			message: '#^Method Ibexa\\Core\\Helper\\ContentPreviewHelper\:\:setSiteAccess\(\) has no return type specified\.$#'
 			identifier: missingType.return
-			count: 1
-			path: src/lib/Helper/ContentPreviewHelper.php
-
-		-
-			message: '#^Property Ibexa\\Core\\Helper\\ContentPreviewHelper\:\:\$originalSiteAccess \(Ibexa\\Core\\MVC\\Symfony\\SiteAccess\) does not accept Ibexa\\Core\\MVC\\Symfony\\SiteAccess\|null\.$#'
-			identifier: assign.propertyType
 			count: 1
 			path: src/lib/Helper/ContentPreviewHelper.php
 

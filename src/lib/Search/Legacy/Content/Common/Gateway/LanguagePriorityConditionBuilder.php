@@ -192,31 +192,31 @@ final readonly class LanguagePriorityConditionBuilder
         string $alwaysAvailableColumn = 'c.always_available'
     ): string {
         $subQuery = $this->connection->createQueryBuilder();
+        $languageCondition = $subQuery->expr()->in(
+            'ct.language_id',
+            $query->createNamedParameter($languageIds, ArrayParameterType::INTEGER)
+        );
+
+        if ($matchAlwaysAvailable) {
+            $languageCondition = (string)$subQuery->expr()->or(
+                $languageCondition,
+                $subQuery->expr()->eq(
+                    $alwaysAvailableColumn,
+                    $query->createNamedParameter(true, ParameterType::BOOLEAN)
+                )
+            );
+        }
+
         $subQuery
             ->select('1')
             ->from(ContentGateway::CONTENT_TRANSLATION_TABLE, 'ct')
             ->where(
                 $subQuery->expr()->and(
                     sprintf('ct.content_id = %s', $contentIdColumn),
-                    $subQuery->expr()->in(
-                        'ct.language_id',
-                        $query->createNamedParameter($languageIds, ArrayParameterType::INTEGER)
-                    )
+                    $languageCondition
                 )
             );
 
-        $condition = sprintf('EXISTS (%s)', $subQuery->getSQL());
-
-        if (!$matchAlwaysAvailable) {
-            return $condition;
-        }
-
-        return (string)$query->expr()->or(
-            $condition,
-            $query->expr()->eq(
-                $alwaysAvailableColumn,
-                $query->createNamedParameter(true, ParameterType::BOOLEAN)
-            )
-        );
+        return sprintf('EXISTS (%s)', $subQuery->getSQL());
     }
 }

@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Ibexa\Tests\Core\Search\Legacy\Content\Common\Gateway;
 
+use Doctrine\DBAL\ParameterType;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
 use Ibexa\Core\Search\Legacy\Content\Common\Gateway\LanguagePriorityConditionBuilder;
 use Ibexa\Tests\Core\Persistence\Legacy\Content\LanguageHandlerMock;
@@ -41,9 +42,7 @@ final class LanguagePriorityConditionBuilderTest extends TestCase
         array $expectedLanguageIds
     ): void {
         $connection = $this->getDatabaseConnection();
-        foreach ([2 => 'eng-US', 4 => 'eng-GB', 8 => 'ger-DE'] as $languageId => $locale) {
-            $connection->insert('ibexa_content_language', ['id' => $languageId, 'disabled' => 0, 'locale' => $locale, 'name' => $locale]);
-        }
+        $this->insertLanguages();
         $rows = [];
         foreach ([1 => [8, 2], 2 => [4], 3 => [2, 4]] as $contentId => $languageIds) {
             $connection->insert('ibexa_content', ['id' => $contentId, 'initial_language_id' => $languageIds[0]]);
@@ -68,6 +67,87 @@ final class LanguagePriorityConditionBuilderTest extends TestCase
         yield 'eng-GB before eng-US' => [['eng-GB', 'eng-US'], [2, 4, 4, 4]];
         yield 'eng-US before ger-DE' => [['eng-US', 'ger-DE'], [2, 4, 2, 2]];
         yield 'only ger-DE, main language for the rest' => [['ger-DE'], [8, 4, 2, 2]];
+    }
+
+    /**
+     * @param list<int> $expectedContentIds
+     */
+    #[DataProvider('provideMatchedContent')]
+    public function testBuildTranslationConditionMatchesContentTranslatedIntoTheLanguages(
+        bool $matchAlwaysAvailable,
+        array $expectedContentIds
+    ): void {
+        $connection = $this->getDatabaseConnection();
+        $this->insertLanguages();
+        foreach ([1 => [2, false], 2 => [8, true], 3 => [8, false]] as $contentId => [$languageId, $alwaysAvailable]) {
+            $connection->insert(
+                'ibexa_content',
+                ['id' => $contentId, 'initial_language_id' => $languageId, 'always_available' => $alwaysAvailable],
+                ['always_available' => ParameterType::BOOLEAN]
+            );
+            $connection->insert(
+                'ibexa_content_translation',
+                ['content_id' => $contentId, 'language_id' => $languageId]
+            );
+        }
+
+        $query = $connection->createQueryBuilder();
+        $query
+            ->select('c.id')
+            ->from('ibexa_content', 'c')
+            ->where($this->createBuilder()->buildTranslationCondition($query, [2, 4], $matchAlwaysAvailable))
+            ->orderBy('c.id');
+
+        self::assertSame($expectedContentIds, array_map('intval', $query->executeQuery()->fetchFirstColumn()));
+    }
+
+    /**
+     * @return iterable<string, array{bool, list<int>}>
+     */
+    public static function provideMatchedContent(): iterable
+    {
+        yield 'translated into the languages' => [false, [1]];
+        yield 'translated into the languages or always available' => [true, [1, 2]];
+    }
+
+    #[DataProvider('provideTranslationConditions')]
+    public function testBuildTranslationConditionKeepsTheAlwaysAvailableAlternativeInsideTheExists(
+        bool $matchAlwaysAvailable,
+        string $expectedCondition
+    ): void {
+        $query = $this->getDatabaseConnection()->createQueryBuilder();
+
+        self::assertSame(
+            $expectedCondition,
+            $this->createBuilder()->buildTranslationCondition($query, [2, 4], $matchAlwaysAvailable)
+        );
+    }
+
+    /**
+     * @return iterable<string, array{bool, string}>
+     */
+    public static function provideTranslationConditions(): iterable
+    {
+        yield 'translated into the languages' => [
+            false,
+            'EXISTS (SELECT 1 FROM ibexa_content_translation ct WHERE (ct.content_id = c.id)'
+            . ' AND (ct.language_id IN (:dcValue1)))',
+        ];
+        yield 'translated into the languages or always available' => [
+            true,
+            'EXISTS (SELECT 1 FROM ibexa_content_translation ct WHERE (ct.content_id = c.id)'
+            . ' AND ((ct.language_id IN (:dcValue1)) OR (c.always_available = :dcValue2)))',
+        ];
+    }
+
+    private function insertLanguages(): void
+    {
+        foreach ([2 => 'eng-US', 4 => 'eng-GB', 8 => 'ger-DE'] as $languageId => $locale) {
+            $this->getDatabaseConnection()->insert(
+                'ibexa_content_language',
+                ['id' => $languageId, 'disabled' => 0, 'locale' => $locale, 'name' => $locale]
+            );
+        }
     }
 
     private function createBuilder(): LanguagePriorityConditionBuilder
