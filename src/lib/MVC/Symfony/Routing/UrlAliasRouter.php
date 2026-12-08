@@ -173,6 +173,13 @@ class UrlAliasRouter implements ChainedRouterInterface, RequestMatcherInterface
                     }
 
                     break;
+
+                default:
+                    throw new LogicException(sprintf(
+                        'Unsupported URL alias type %d for "%s".',
+                        $urlAlias->type,
+                        $urlAlias->path
+                    ));
             }
 
             return $params;
