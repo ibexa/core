@@ -17,12 +17,14 @@ class AbstractPersistenceLimitationType
     /** @var SPIPersistenceHandler */
     protected $persistence;
 
-    /**
-     * @param SPIPersistenceHandler $persistence
-     */
-    public function __construct(SPIPersistenceHandler $persistence)
-    {
+    protected LimitationValueValidator $limitationValueValidator;
+
+    public function __construct(
+        SPIPersistenceHandler $persistence,
+        LimitationValueValidator $limitationValueValidator
+    ) {
         $this->persistence = $persistence;
+        $this->limitationValueValidator = $limitationValueValidator;
     }
 }
 

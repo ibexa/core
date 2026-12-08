@@ -10,6 +10,7 @@ namespace Ibexa\Tests\Core\Limitation;
 use Ibexa\Contracts\Core\Limitation\Type as LimitationType;
 use Ibexa\Contracts\Core\Persistence\Content\Location as SPILocation;
 use Ibexa\Contracts\Core\Persistence\Content\Location\Handler as SPILocationHandler;
+use Ibexa\Contracts\Core\Persistence\Handler as SPIHandler;
 use Ibexa\Contracts\Core\Repository\Exceptions\InvalidArgumentException;
 use Ibexa\Contracts\Core\Repository\Values\Content\Content as APIContent;
 use Ibexa\Contracts\Core\Repository\Values\Content\ContentInfo;
@@ -22,6 +23,8 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\SubtreeLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
+use Ibexa\Core\FieldType\ValidationError;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Limitation\SubtreeLimitationType;
 use Ibexa\Core\Repository\Values\Content\ContentCreateStruct;
 use Ibexa\Core\Repository\Values\Content\Location;
@@ -37,7 +40,7 @@ class SubtreeLimitationTypeTest extends Base
      */
     public function testConstruct()
     {
-        return new SubtreeLimitationType($this->getPersistenceMock());
+        return new SubtreeLimitationType($this->getPersistenceMock(), new LimitationValueValidator());
     }
 
     /**
@@ -197,6 +200,27 @@ class SubtreeLimitationTypeTest extends Base
 
         $validationErrors = $limitationType->validate($limitation);
         self::assertCount($errorCount, $validationErrors);
+    }
+
+    public function testValidateErrorMessage(): void
+    {
+        $locationHandler = $this->createStub(SPILocationHandler::class);
+        $locationHandler->method('load')->willThrowException(new NotFoundException('location', 777));
+        $persistence = $this->createStub(SPIHandler::class);
+        $persistence->method('locationHandler')->willReturn($locationHandler);
+
+        $limitationType = new SubtreeLimitationType($persistence, new LimitationValueValidator());
+
+        self::assertEquals(
+            [
+                new ValidationError(
+                    "limitationValues[%key%] => '%value%' does not exist in the backend",
+                    null,
+                    ['%value%' => '/1/777/', '%key%' => 0]
+                ),
+            ],
+            $limitationType->validate(new SubtreeLimitation(['limitationValues' => ['/1/777/']]))
+        );
     }
 
     public function testValidateErrorWrongPath()

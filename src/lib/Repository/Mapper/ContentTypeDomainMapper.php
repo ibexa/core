@@ -273,85 +273,12 @@ class ContentTypeDomainMapper extends ProxyAwareDomainMapper
         APIFieldDefinitionUpdateStruct $fieldDefinitionUpdateStruct,
         APIFieldDefinition $fieldDefinition
     ) {
-        /** @var $fieldType SPIFieldType */
-        $fieldType = $this->fieldTypeRegistry->getFieldType(
-            $fieldDefinition->fieldTypeIdentifier
+        return $this->buildSPIFieldDefinitionFromUpdate(
+            $fieldDefinitionUpdateStruct,
+            $fieldDefinition,
+            $fieldDefinitionUpdateStruct->defaultValue,
+            null
         );
-
-        $validatorConfiguration = $fieldDefinitionUpdateStruct->validatorConfiguration === null
-            ? $fieldDefinition->validatorConfiguration
-            : $fieldDefinitionUpdateStruct->validatorConfiguration;
-        $fieldSettings = $fieldDefinitionUpdateStruct->fieldSettings === null
-            ? $fieldDefinition->fieldSettings
-            : $fieldDefinitionUpdateStruct->fieldSettings;
-
-        $validationErrors = [];
-        if ($fieldDefinitionUpdateStruct->isSearchable && !$fieldType->isSearchable()) {
-            $validationErrors[] = new ValidationError(
-                "FieldType '%fieldTypeIdentifier%' is not searchable",
-                null,
-                [
-                    '%fieldTypeIdentifier%' => $fieldDefinition->getFieldTypeIdentifier(),
-                ]
-            );
-        }
-        $validationErrors = array_merge(
-            $validationErrors,
-            $fieldType->validateValidatorConfiguration($validatorConfiguration),
-            $fieldType->validateFieldSettings($fieldSettings)
-        );
-
-        if (!empty($validationErrors)) {
-            throw new ContentTypeFieldDefinitionValidationException($validationErrors);
-        }
-
-        $spiFieldDefinition = new SPIFieldDefinition(
-            [
-                'id' => $fieldDefinition->id,
-                'fieldType' => $fieldDefinition->fieldTypeIdentifier,
-                'name' => $fieldDefinitionUpdateStruct->names === null ?
-                    $fieldDefinition->getNames() :
-                    array_merge($fieldDefinition->getNames(), $fieldDefinitionUpdateStruct->names),
-                'description' => $fieldDefinitionUpdateStruct->descriptions === null ?
-                    $fieldDefinition->getDescriptions() :
-                    array_merge($fieldDefinition->getDescriptions(), $fieldDefinitionUpdateStruct->descriptions),
-                'identifier' => $fieldDefinitionUpdateStruct->identifier === null ?
-                    $fieldDefinition->identifier :
-                    $fieldDefinitionUpdateStruct->identifier,
-                'fieldGroup' => $fieldDefinitionUpdateStruct->fieldGroup === null ?
-                    $fieldDefinition->fieldGroup :
-                    $fieldDefinitionUpdateStruct->fieldGroup,
-                'position' => $fieldDefinitionUpdateStruct->position === null ?
-                    $fieldDefinition->position :
-                    $fieldDefinitionUpdateStruct->position,
-                'isTranslatable' => $fieldDefinitionUpdateStruct->isTranslatable === null ?
-                    $fieldDefinition->isTranslatable :
-                    $fieldDefinitionUpdateStruct->isTranslatable,
-                'isThumbnail' => $fieldDefinitionUpdateStruct->isThumbnail === null ?
-                    $fieldDefinition->isThumbnail :
-                    $fieldDefinitionUpdateStruct->isThumbnail,
-                'isRequired' => $fieldDefinitionUpdateStruct->isRequired === null ?
-                    $fieldDefinition->isRequired :
-                    $fieldDefinitionUpdateStruct->isRequired,
-                'isInfoCollector' => $fieldDefinitionUpdateStruct->isInfoCollector === null ?
-                    $fieldDefinition->isInfoCollector :
-                    $fieldDefinitionUpdateStruct->isInfoCollector,
-                'isSearchable' => $fieldDefinitionUpdateStruct->isSearchable === null ?
-                    $fieldDefinition->isSearchable :
-                    $fieldDefinitionUpdateStruct->isSearchable,
-                // These properties are precreated in constructor
-                //"fieldTypeConstraints"
-                //"defaultValue"
-            ]
-        );
-
-        $spiFieldDefinition->fieldTypeConstraints->validators = $validatorConfiguration;
-        $spiFieldDefinition->fieldTypeConstraints->fieldSettings = $fieldSettings;
-        $spiFieldDefinition->defaultValue = $fieldType->toPersistenceValue(
-            $fieldType->acceptValue($fieldDefinitionUpdateStruct->defaultValue)
-        );
-
-        return $spiFieldDefinition;
     }
 
     /**
@@ -369,87 +296,12 @@ class ContentTypeDomainMapper extends ProxyAwareDomainMapper
         APIFieldDefinition $fieldDefinition,
         string $mainLanguageCode
     ): SPIFieldDefinition {
-        /** @var $fieldType SPIFieldType */
-        $fieldType = $this->fieldTypeRegistry->getFieldType(
-            $fieldDefinition->fieldTypeIdentifier
+        return $this->buildSPIFieldDefinitionFromUpdate(
+            $fieldDefinitionUpdateStruct,
+            $fieldDefinition,
+            $fieldDefinitionUpdateStruct->defaultValue ?? $fieldDefinition->defaultValue,
+            $mainLanguageCode
         );
-
-        $validatorConfiguration = $fieldDefinitionUpdateStruct->validatorConfiguration === null
-            ? $fieldDefinition->validatorConfiguration
-            : $fieldDefinitionUpdateStruct->validatorConfiguration;
-        $fieldSettings = $fieldDefinitionUpdateStruct->fieldSettings === null
-            ? $fieldDefinition->fieldSettings
-            : $fieldDefinitionUpdateStruct->fieldSettings;
-
-        $validationErrors = [];
-        if ($fieldDefinitionUpdateStruct->isSearchable && !$fieldType->isSearchable()) {
-            $validationErrors[] = new ValidationError(
-                "FieldType '%fieldTypeIdentifier%' is not searchable",
-                null,
-                [
-                    '%fieldTypeIdentifier%' => $fieldDefinition->getFieldTypeIdentifier(),
-                ]
-            );
-        }
-        $validationErrors = array_merge(
-            $validationErrors,
-            $fieldType->validateValidatorConfiguration($validatorConfiguration),
-            $fieldType->validateFieldSettings($fieldSettings)
-        );
-
-        if (!empty($validationErrors)) {
-            throw new ContentTypeFieldDefinitionValidationException($validationErrors);
-        }
-
-        $spiFieldDefinition = new SPIFieldDefinition(
-            [
-                'id' => $fieldDefinition->id,
-                'fieldType' => $fieldDefinition->fieldTypeIdentifier,
-                'name' => $fieldDefinitionUpdateStruct->names === null ?
-                    $fieldDefinition->getNames() :
-                    array_merge($fieldDefinition->getNames(), $fieldDefinitionUpdateStruct->names),
-                'description' => $fieldDefinitionUpdateStruct->descriptions === null ?
-                    $fieldDefinition->getDescriptions() :
-                    array_merge($fieldDefinition->getDescriptions(), $fieldDefinitionUpdateStruct->descriptions),
-                'identifier' => $fieldDefinitionUpdateStruct->identifier === null ?
-                    $fieldDefinition->identifier :
-                    $fieldDefinitionUpdateStruct->identifier,
-                'fieldGroup' => $fieldDefinitionUpdateStruct->fieldGroup === null ?
-                    $fieldDefinition->fieldGroup :
-                    $fieldDefinitionUpdateStruct->fieldGroup,
-                'position' => $fieldDefinitionUpdateStruct->position === null ?
-                    $fieldDefinition->position :
-                    $fieldDefinitionUpdateStruct->position,
-                'isTranslatable' => $fieldDefinitionUpdateStruct->isTranslatable === null ?
-                    $fieldDefinition->isTranslatable :
-                    $fieldDefinitionUpdateStruct->isTranslatable,
-                'isThumbnail' => $fieldDefinitionUpdateStruct->isThumbnail === null ?
-                    $fieldDefinition->isThumbnail :
-                    $fieldDefinitionUpdateStruct->isThumbnail,
-                'isRequired' => $fieldDefinitionUpdateStruct->isRequired === null ?
-                    $fieldDefinition->isRequired :
-                    $fieldDefinitionUpdateStruct->isRequired,
-                'isInfoCollector' => $fieldDefinitionUpdateStruct->isInfoCollector === null ?
-                    $fieldDefinition->isInfoCollector :
-                    $fieldDefinitionUpdateStruct->isInfoCollector,
-                'isSearchable' => $fieldDefinitionUpdateStruct->isSearchable === null ?
-                    $fieldDefinition->isSearchable :
-                    $fieldDefinitionUpdateStruct->isSearchable,
-                'mainLanguageCode' => $mainLanguageCode,
-                // These properties are precreated in constructor
-                //"fieldTypeConstraints"
-                //"defaultValue"
-            ]
-        );
-
-        $spiFieldDefinition->fieldTypeConstraints->validators = $validatorConfiguration;
-        $spiFieldDefinition->fieldTypeConstraints->fieldSettings = $fieldSettings;
-        $defaultValue = $fieldDefinitionUpdateStruct->defaultValue ?? $fieldDefinition->defaultValue;
-        $spiFieldDefinition->defaultValue = $fieldType->toPersistenceValue(
-            $fieldType->acceptValue($defaultValue)
-        );
-
-        return $spiFieldDefinition;
     }
 
     /**
@@ -581,6 +433,121 @@ class ContentTypeDomainMapper extends ProxyAwareDomainMapper
         $dateTime->setTimestamp($timestamp);
 
         return $dateTime;
+    }
+
+    /**
+     * @param mixed $defaultValue
+     *
+     * @throws ContentTypeFieldDefinitionValidationException
+     */
+    private function buildSPIFieldDefinitionFromUpdate(
+        APIFieldDefinitionUpdateStruct $fieldDefinitionUpdateStruct,
+        APIFieldDefinition $fieldDefinition,
+        $defaultValue,
+        ?string $mainLanguageCode
+    ): SPIFieldDefinition {
+        /** @var $fieldType SPIFieldType */
+        $fieldType = $this->fieldTypeRegistry->getFieldType(
+            $fieldDefinition->fieldTypeIdentifier
+        );
+
+        $validatorConfiguration = $fieldDefinitionUpdateStruct->validatorConfiguration === null
+            ? $fieldDefinition->validatorConfiguration
+            : $fieldDefinitionUpdateStruct->validatorConfiguration;
+        $fieldSettings = $fieldDefinitionUpdateStruct->fieldSettings === null
+            ? $fieldDefinition->fieldSettings
+            : $fieldDefinitionUpdateStruct->fieldSettings;
+
+        $this->validateFieldDefinitionUpdate(
+            $fieldType,
+            $fieldDefinitionUpdateStruct,
+            $fieldDefinition,
+            $validatorConfiguration,
+            $fieldSettings
+        );
+
+        $spiFieldDefinition = new SPIFieldDefinition(
+            [
+                'id' => $fieldDefinition->id,
+                'fieldType' => $fieldDefinition->fieldTypeIdentifier,
+                'name' => $fieldDefinitionUpdateStruct->names === null ?
+                    $fieldDefinition->getNames() :
+                    array_merge($fieldDefinition->getNames(), $fieldDefinitionUpdateStruct->names),
+                'description' => $fieldDefinitionUpdateStruct->descriptions === null ?
+                    $fieldDefinition->getDescriptions() :
+                    array_merge($fieldDefinition->getDescriptions(), $fieldDefinitionUpdateStruct->descriptions),
+                'identifier' => $fieldDefinitionUpdateStruct->identifier === null ?
+                    $fieldDefinition->identifier :
+                    $fieldDefinitionUpdateStruct->identifier,
+                'fieldGroup' => $fieldDefinitionUpdateStruct->fieldGroup === null ?
+                    $fieldDefinition->fieldGroup :
+                    $fieldDefinitionUpdateStruct->fieldGroup,
+                'position' => $fieldDefinitionUpdateStruct->position === null ?
+                    $fieldDefinition->position :
+                    $fieldDefinitionUpdateStruct->position,
+                'isTranslatable' => $fieldDefinitionUpdateStruct->isTranslatable === null ?
+                    $fieldDefinition->isTranslatable :
+                    $fieldDefinitionUpdateStruct->isTranslatable,
+                'isThumbnail' => $fieldDefinitionUpdateStruct->isThumbnail === null ?
+                    $fieldDefinition->isThumbnail :
+                    $fieldDefinitionUpdateStruct->isThumbnail,
+                'isRequired' => $fieldDefinitionUpdateStruct->isRequired === null ?
+                    $fieldDefinition->isRequired :
+                    $fieldDefinitionUpdateStruct->isRequired,
+                'isInfoCollector' => $fieldDefinitionUpdateStruct->isInfoCollector === null ?
+                    $fieldDefinition->isInfoCollector :
+                    $fieldDefinitionUpdateStruct->isInfoCollector,
+                'isSearchable' => $fieldDefinitionUpdateStruct->isSearchable === null ?
+                    $fieldDefinition->isSearchable :
+                    $fieldDefinitionUpdateStruct->isSearchable,
+                'mainLanguageCode' => $mainLanguageCode,
+                // These properties are precreated in constructor
+                //"fieldTypeConstraints"
+                //"defaultValue"
+            ]
+        );
+
+        $spiFieldDefinition->fieldTypeConstraints->validators = $validatorConfiguration;
+        $spiFieldDefinition->fieldTypeConstraints->fieldSettings = $fieldSettings;
+        $spiFieldDefinition->defaultValue = $fieldType->toPersistenceValue(
+            $fieldType->acceptValue($defaultValue)
+        );
+
+        return $spiFieldDefinition;
+    }
+
+    /**
+     * @param mixed $validatorConfiguration
+     * @param mixed $fieldSettings
+     *
+     * @throws ContentTypeFieldDefinitionValidationException
+     */
+    private function validateFieldDefinitionUpdate(
+        SPIFieldType $fieldType,
+        APIFieldDefinitionUpdateStruct $fieldDefinitionUpdateStruct,
+        APIFieldDefinition $fieldDefinition,
+        $validatorConfiguration,
+        $fieldSettings
+    ): void {
+        $validationErrors = [];
+        if ($fieldDefinitionUpdateStruct->isSearchable && !$fieldType->isSearchable()) {
+            $validationErrors[] = new ValidationError(
+                "FieldType '%fieldTypeIdentifier%' is not searchable",
+                null,
+                [
+                    '%fieldTypeIdentifier%' => $fieldDefinition->getFieldTypeIdentifier(),
+                ]
+            );
+        }
+        $validationErrors = array_merge(
+            $validationErrors,
+            $fieldType->validateValidatorConfiguration($validatorConfiguration),
+            $fieldType->validateFieldSettings($fieldSettings)
+        );
+
+        if (!empty($validationErrors)) {
+            throw new ContentTypeFieldDefinitionValidationException($validationErrors);
+        }
     }
 }
 

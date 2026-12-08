@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace Ibexa\Core\Limitation;
 
 use Ibexa\Contracts\Core\Limitation\Type as SPILimitationTypeInterface;
-use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotImplementedException;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation as APILimitationValue;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\UserRoleLimitation;
@@ -22,7 +21,6 @@ use Ibexa\Contracts\Core\Repository\Values\User\UserRoleAssignment;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
-use Ibexa\Core\FieldType\ValidationError;
 
 final class RoleLimitationType extends AbstractPersistenceLimitationType implements SPILimitationTypeInterface
 {
@@ -56,24 +54,10 @@ final class RoleLimitationType extends AbstractPersistenceLimitationType impleme
 
     public function validate(APILimitationValue $limitationValue)
     {
-        $validationErrors = [];
-
-        foreach ($limitationValue->limitationValues as $key => $id) {
-            try {
-                $this->persistence->userHandler()->loadRole($id);
-            } catch (NotFoundException $e) {
-                $validationErrors[] = new ValidationError(
-                    "limitationValues[%key%] => '%value%' does not exist in the backend",
-                    null,
-                    [
-                        '%value%' => $id,
-                        '%key%' => $key,
-                    ]
-                );
-            }
-        }
-
-        return $validationErrors;
+        return $this->limitationValueValidator->validateValuesExist(
+            $limitationValue,
+            fn ($id) => $this->persistence->userHandler()->loadRole($id)
+        );
     }
 
     /**
