@@ -54,6 +54,21 @@ final class LocationExtensionTest extends RepositoryTestCase
         self::assertNull($this->extension->resolveParentLocation($location));
     }
 
+    public function testResolveParentLocationStaysNullWhenCalledTwice(): void
+    {
+        [, $childLocation] = $this->createFolderTree();
+
+        $permissionResolver = $this->getIbexaTestCore()->getPermissionResolver();
+        $permissionResolver->setCurrentUserReference($this->createSubtreeLimitedUser($childLocation));
+
+        $location = $this->getIbexaTestCore()->getLocationService()->loadLocation($childLocation->getId());
+
+        // a template calls the function more than once for the same Location, once in a condition
+        // and once to print it
+        self::assertNull($this->extension->resolveParentLocation($location));
+        self::assertNull($this->extension->resolveParentLocation($location));
+    }
+
     public function testResolveLocationReturnsTheReadableLocationWhenTheMainOneIsNot(): void
     {
         [, $childLocation] = $this->createFolderTree();

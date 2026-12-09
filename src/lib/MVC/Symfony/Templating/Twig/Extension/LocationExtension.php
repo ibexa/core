@@ -61,18 +61,6 @@ final class LocationExtension extends AbstractExtension
      */
     public function resolveParentLocation(Location $location): ?Location
     {
-        $parentLocation = $location->getParentLocation();
-        if ($parentLocation === null) {
-            return null;
-        }
-
-        try {
-            // the parent is a lazy proxy, so its permission check runs on the first method call
-            $parentLocation->getContentId();
-        } catch (NotFoundException | UnauthorizedException $e) {
-            return null;
-        }
-
-        return $parentLocation;
+        return $this->locationResolver->resolveParentLocation($location);
     }
 }

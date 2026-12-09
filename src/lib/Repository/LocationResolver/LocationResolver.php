@@ -27,6 +27,11 @@ interface LocationResolver
      * @throws BadStateException
      */
     public function resolveLocation(ContentInfo $contentInfo): Location;
+
+    /**
+     * Returns the Location's parent Location, and null when the current user cannot read it.
+     */
+    public function resolveParentLocation(Location $location): ?Location;
 }
 
 class_alias(LocationResolver::class, 'eZ\Publish\Core\Repository\LocationResolver\LocationResolver');

@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace Ibexa\Tests\Core\MVC\Symfony\Templating\Twig\Extension;
 
 use Ibexa\Contracts\Core\Repository\Values\Content\ContentInfo;
-use Ibexa\Contracts\Core\Repository\Values\Content\Location as APILocation;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
 use Ibexa\Core\Base\Exceptions\UnauthorizedException;
 use Ibexa\Core\MVC\Symfony\Templating\Twig\Extension\LocationExtension;
@@ -79,30 +78,27 @@ final class LocationExtensionTest extends TestCase
 
     public function testResolveParentLocation(): void
     {
-        $parentLocation = new Location(['id' => 1, 'contentInfo' => new ContentInfo(['id' => 2])]);
-        $location = new Location(['id' => self::LOCATION_ID, 'parentLocation' => $parentLocation]);
+        $parentLocation = new Location(['id' => 1]);
+        $location = new Location(['id' => self::LOCATION_ID]);
+
+        $this->locationResolver
+            ->expects(self::once())
+            ->method('resolveParentLocation')
+            ->with($location)
+            ->willReturn($parentLocation);
 
         self::assertSame($parentLocation, $this->extension->resolveParentLocation($location));
     }
 
     public function testResolveParentLocationReturnsNullWhenParentIsNotReadable(): void
     {
-        // the parent is a lazy proxy: the accessor hands it back, the permission check runs on
-        // the first method call
-        $parentLocation = $this->createMock(APILocation::class);
-        $parentLocation
-            ->expects(self::once())
-            ->method('getContentId')
-            ->willThrowException(new UnauthorizedException('content', 'read'));
-
-        $location = new Location(['id' => self::LOCATION_ID, 'parentLocation' => $parentLocation]);
-
-        self::assertNull($this->extension->resolveParentLocation($location));
-    }
-
-    public function testResolveParentLocationReturnsNullWhenLocationHasNoParent(): void
-    {
         $location = new Location(['id' => self::LOCATION_ID]);
+
+        $this->locationResolver
+            ->expects(self::once())
+            ->method('resolveParentLocation')
+            ->with($location)
+            ->willReturn(null);
 
         self::assertNull($this->extension->resolveParentLocation($location));
     }
