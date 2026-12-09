@@ -147,6 +147,17 @@ final class PermissionAwareLocationResolverTest extends TestCase
         self::assertNull($this->locationResolver->resolveParentLocation($location));
     }
 
+    public function testResolveParentLocationReturnsNullForTheRootLocation(): void
+    {
+        $location = new Location(['id' => 1, 'parentLocationId' => 1]);
+
+        $this->locationService
+            ->expects(self::never())
+            ->method('loadLocation');
+
+        self::assertNull($this->locationResolver->resolveParentLocation($location));
+    }
+
     public function testResolveParentLocationReturnsNullWhenParentDoesNotExist(): void
     {
         $location = new Location(['id' => 42, 'parentLocationId' => 2]);

@@ -69,6 +69,13 @@ final class LocationExtensionTest extends RepositoryTestCase
         self::assertNull($this->extension->resolveParentLocation($location));
     }
 
+    public function testResolveParentLocationReturnsNullForTheRootLocation(): void
+    {
+        $rootLocation = $this->getIbexaTestCore()->getLocationService()->loadLocation(1);
+
+        self::assertNull($this->extension->resolveParentLocation($rootLocation));
+    }
+
     public function testResolveLocationReturnsTheReadableLocationWhenTheMainOneIsNot(): void
     {
         [, $childLocation] = $this->createFolderTree();

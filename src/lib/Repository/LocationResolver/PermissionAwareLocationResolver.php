@@ -60,6 +60,11 @@ final class PermissionAwareLocationResolver implements LocationResolver
 
     public function resolveParentLocation(Location $location): ?Location
     {
+        // the tree root is its own parent
+        if ($location->getId() === $location->getParentLocationId()) {
+            return null;
+        }
+
         try {
             return $this->locationService->loadLocation($location->getParentLocationId());
         } catch (NotFoundException | UnauthorizedException $e) {
