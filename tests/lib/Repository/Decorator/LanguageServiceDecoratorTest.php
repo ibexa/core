@@ -162,6 +162,18 @@ class LanguageServiceDecoratorTest extends TestCase
         $decoratedService->getDefaultLanguageCode(...$parameters);
     }
 
+    public function testGetConfiguredLanguageCodesDecorator(): void
+    {
+        $serviceMock = $this->createServiceMock();
+        $decoratedService = $this->createDecorator($serviceMock);
+
+        $parameters = [];
+
+        $serviceMock->expects($this->once())->method('getConfiguredLanguageCodes')->with(...$parameters);
+
+        $decoratedService->getConfiguredLanguageCodes(...$parameters);
+    }
+
     public function testNewLanguageCreateStructDecorator(): void
     {
         $serviceMock = $this->createServiceMock();

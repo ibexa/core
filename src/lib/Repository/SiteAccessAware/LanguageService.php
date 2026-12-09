@@ -89,6 +89,11 @@ class LanguageService implements LanguageServiceInterface
         return $this->service->getDefaultLanguageCode();
     }
 
+    public function getConfiguredLanguageCodes(): array
+    {
+        return $this->service->getConfiguredLanguageCodes();
+    }
+
     public function newLanguageCreateStruct(): LanguageCreateStruct
     {
         return $this->service->newLanguageCreateStruct();

@@ -78,6 +78,11 @@ abstract class LanguageServiceDecorator implements LanguageService
         return $this->innerService->getDefaultLanguageCode();
     }
 
+    public function getConfiguredLanguageCodes(): array
+    {
+        return $this->innerService->getConfiguredLanguageCodes();
+    }
+
     public function newLanguageCreateStruct(): LanguageCreateStruct
     {
         return $this->innerService->newLanguageCreateStruct();

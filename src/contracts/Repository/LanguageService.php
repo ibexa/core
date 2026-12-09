@@ -137,6 +137,13 @@ interface LanguageService
     public function getDefaultLanguageCode(): string;
 
     /**
+     * Returns the configured language codes in order of priority.
+     *
+     * @return list<string>
+     */
+    public function getConfiguredLanguageCodes(): array;
+
+    /**
      * Instantiates an object to be used for creating languages.
      *
      * @return LanguageCreateStruct

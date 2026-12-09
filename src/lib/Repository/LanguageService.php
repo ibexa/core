@@ -366,26 +366,34 @@ class LanguageService implements LanguageServiceInterface
      */
     public function getDefaultLanguageCode(): string
     {
-        return $this->getPrioritizedLanguageCodeList()[0];
+        return $this->getConfiguredLanguageCodes()[0];
+    }
+
+    /**
+     * The "languages" setting is read on each call, as the Repository can be built before the SiteAccess is matched.
+     */
+    public function getConfiguredLanguageCodes(): array
+    {
+        if ($this->configResolver !== null && $this->configResolver->hasParameter('languages')) {
+            $languageCodes = $this->configResolver->getParameter('languages');
+            if (is_array($languageCodes) && $languageCodes !== []) {
+                return array_values($languageCodes);
+            }
+        }
+
+        return array_values($this->settings['languages']);
     }
 
     /**
      * Returns a configured list of prioritized languageCodes.
      *
-     * The "languages" setting is read on each call, as the Repository can be built before the SiteAccess is matched.
+     * @deprecated 6.0 To be removed in 7.0. Use {@see LanguageService::getConfiguredLanguageCodes()} instead.
      *
      * @return string[]
      */
     public function getPrioritizedLanguageCodeList()
     {
-        if ($this->configResolver !== null && $this->configResolver->hasParameter('languages')) {
-            $languageCodes = $this->configResolver->getParameter('languages');
-            if (is_array($languageCodes) && $languageCodes !== []) {
-                return $languageCodes;
-            }
-        }
-
-        return $this->settings['languages'];
+        return $this->getConfiguredLanguageCodes();
     }
 
     /**
