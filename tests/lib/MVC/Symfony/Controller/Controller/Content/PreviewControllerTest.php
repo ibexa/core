@@ -105,6 +105,8 @@ final class PreviewControllerTest extends TestCase
             ->willThrowException(new UnauthorizedException('foo', 'bar'))
         ;
 
+        $this->expectPreviewEnded();
+
         $controller->previewContentAction(new Request(), $contentId, $versionNo, $lang, 'test');
     }
 
@@ -134,6 +136,8 @@ final class PreviewControllerTest extends TestCase
         $this->authorizationChecker->method('isGranted')->willReturn(false);
 
         $this->expectException(AccessDeniedException::class);
+
+        $this->expectPreviewEnded();
 
         $controller->previewContentAction(new Request(), $contentId, $versionNo, $lang, 'test');
     }
@@ -170,6 +174,8 @@ final class PreviewControllerTest extends TestCase
             ->expects(self::once())
             ->method('warning')
             ->with('Location (42) not found or not available in requested language (eng-GB) when loading the preview page');
+
+        $this->expectPreviewEnded();
 
         $controller->previewContentAction(new Request(), $contentId, $versionNo, $lang, 'test');
     }
@@ -295,6 +301,19 @@ final class PreviewControllerTest extends TestCase
             $previewSiteAccess !== null ? $previewSiteAccess->name : null,
             $locationId
         );
+    }
+
+    private function expectPreviewEnded(): void
+    {
+        $this->previewHelper
+            ->expects(self::exactly(2))
+            ->method('setPreviewActive')
+            ->withConsecutive([true], [false])
+        ;
+        $this->previewHelper
+            ->expects(self::once())
+            ->method('restoreConfigScope')
+        ;
     }
 
     /**

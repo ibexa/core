@@ -101,59 +101,61 @@ class PreviewController
         $this->previewHelper->setPreviewActive(true);
 
         try {
-            $content = $this->contentService->loadContent($contentId, [$language], $versionNo);
-            $location = $locationId !== null
-                ? $this->locationService->loadLocation($locationId)
-                : $this->locationProvider->loadMainLocationByContent($content);
+            try {
+                $content = $this->contentService->loadContent($contentId, [$language], $versionNo);
+                $location = $locationId !== null
+                    ? $this->locationService->loadLocation($locationId)
+                    : $this->locationProvider->loadMainLocationByContent($content);
 
-            if (!$location instanceof Location) {
-                throw new NotImplementedException('Preview for content without Locations');
+                if (!$location instanceof Location) {
+                    throw new NotImplementedException('Preview for content without Locations');
+                }
+
+                $this->previewHelper->setPreviewedContent($content);
+                $this->previewHelper->setPreviewedLocation($location);
+            } catch (UnauthorizedException $e) {
+                throw new AccessDeniedException();
             }
 
-            $this->previewHelper->setPreviewedContent($content);
-            $this->previewHelper->setPreviewedLocation($location);
-        } catch (UnauthorizedException $e) {
-            throw new AccessDeniedException();
-        }
-
-        if (!$this->authorizationChecker->isGranted(new AuthorizationAttribute('content', 'versionread', ['valueObject' => $content]))) {
-            throw new AccessDeniedException();
-        }
-
-        $siteAccess = $this->previewHelper->getOriginalSiteAccess();
-        // Only switch if $siteAccessName is set and different from original
-        if ($siteAccessName !== null && $siteAccessName !== $siteAccess->name) {
-            $siteAccess = $this->previewHelper->changeConfigScope($siteAccessName);
-        }
-
-        try {
-            $viewType = $request->query->get('viewType', ViewManagerInterface::VIEW_TYPE_FULL);
-            $response = $this->kernel->handle(
-                $this->getForwardRequest($location, $content, $siteAccess, $request, $language, $viewType),
-                HttpKernelInterface::SUB_REQUEST,
-                false
-            );
-        } catch (APINotFoundException $e) {
-            $message = sprintf('Location (%s) not found or not available in requested language (%s)', $location->id, $language);
-            $this->logger->warning(
-                sprintf('%s %s', $message, 'when loading the preview page'),
-                ['exception' => $e]
-            );
-            if ($this->debugMode) {
-                throw new BadStateException('Preview page', $message, $e);
+            if (!$this->authorizationChecker->isGranted(new AuthorizationAttribute('content', 'versionread', ['valueObject' => $content]))) {
+                throw new AccessDeniedException();
             }
 
-            return new Response($message);
-        } catch (Exception $e) {
-            return $this->buildResponseForGenericPreviewError($location, $content, $e);
+            $siteAccess = $this->previewHelper->getOriginalSiteAccess();
+            // Only switch if $siteAccessName is set and different from original
+            if ($siteAccessName !== null && $siteAccessName !== $siteAccess->name) {
+                $siteAccess = $this->previewHelper->changeConfigScope($siteAccessName);
+            }
+
+            try {
+                $viewType = $request->query->get('viewType', ViewManagerInterface::VIEW_TYPE_FULL);
+                $response = $this->kernel->handle(
+                    $this->getForwardRequest($location, $content, $siteAccess, $request, $language, $viewType),
+                    HttpKernelInterface::SUB_REQUEST,
+                    false
+                );
+            } catch (APINotFoundException $e) {
+                $message = sprintf('Location (%s) not found or not available in requested language (%s)', $location->id, $language);
+                $this->logger->warning(
+                    sprintf('%s %s', $message, 'when loading the preview page'),
+                    ['exception' => $e]
+                );
+                if ($this->debugMode) {
+                    throw new BadStateException('Preview page', $message, $e);
+                }
+
+                return new Response($message);
+            } catch (Exception $e) {
+                return $this->buildResponseForGenericPreviewError($location, $content, $e);
+            }
+            $response->headers->addCacheControlDirective('no-cache', true);
+            $response->setPrivate();
+
+            return $response;
+        } finally {
+            $this->previewHelper->restoreConfigScope();
+            $this->previewHelper->setPreviewActive(false);
         }
-        $response->headers->addCacheControlDirective('no-cache', true);
-        $response->setPrivate();
-
-        $this->previewHelper->restoreConfigScope();
-        $this->previewHelper->setPreviewActive(false);
-
-        return $response;
     }
 
     /**
