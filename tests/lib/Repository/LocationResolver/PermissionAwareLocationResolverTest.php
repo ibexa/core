@@ -16,6 +16,7 @@ use Ibexa\Contracts\Core\Repository\Values\Content\ContentInfo;
 use Ibexa\Core\Repository\LocationResolver\LocationResolver;
 use Ibexa\Core\Repository\LocationResolver\PermissionAwareLocationResolver;
 use Ibexa\Core\Repository\Values\Content\Location;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -23,11 +24,10 @@ use PHPUnit\Framework\TestCase;
  */
 final class PermissionAwareLocationResolverTest extends TestCase
 {
-    /** @var LocationService */
-    private $locationService;
+    /** @var LocationService&MockObject */
+    private LocationService $locationService;
 
-    /** @var LocationResolver */
-    private $locationResolver;
+    private LocationResolver $locationResolver;
 
     public function setUp(): void
     {
@@ -120,6 +120,42 @@ final class PermissionAwareLocationResolverTest extends TestCase
         $this->expectException(BadStateException::class);
 
         $this->locationResolver->resolveLocation($contentInfo);
+    }
+
+    public function testResolveParentLocation(): void
+    {
+        $parentLocation = new Location(['id' => 2]);
+        $location = new Location(['id' => 42, 'parentLocationId' => 2]);
+
+        $this->locationService
+            ->expects(self::once())
+            ->method('loadLocation')
+            ->with(2)
+            ->willReturn($parentLocation);
+
+        self::assertSame($parentLocation, $this->locationResolver->resolveParentLocation($location));
+    }
+
+    public function testResolveParentLocationReturnsNullWhenParentIsNotReadable(): void
+    {
+        $location = new Location(['id' => 42, 'parentLocationId' => 2]);
+
+        $this->locationService
+            ->method('loadLocation')
+            ->willThrowException($this->createMock(UnauthorizedException::class));
+
+        self::assertNull($this->locationResolver->resolveParentLocation($location));
+    }
+
+    public function testResolveParentLocationReturnsNullWhenParentDoesNotExist(): void
+    {
+        $location = new Location(['id' => 42, 'parentLocationId' => 2]);
+
+        $this->locationService
+            ->method('loadLocation')
+            ->willThrowException($this->createMock(NotFoundException::class));
+
+        self::assertNull($this->locationResolver->resolveParentLocation($location));
     }
 }
 
