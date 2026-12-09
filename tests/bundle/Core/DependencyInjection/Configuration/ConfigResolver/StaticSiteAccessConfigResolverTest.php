@@ -25,7 +25,7 @@ class StaticSiteAccessConfigResolverTest extends ConfigResolverTest
         $siteAccess = new SiteAccess(
             self::EXISTING_SA_NAME,
             'default',
-            $this->createMock(Matcher::class)
+            $this->createStub(Matcher::class)
         );
         $configResolver = new StaticSiteAccessConfigResolver(
             $staticSiteAccessProvider,
@@ -40,6 +40,18 @@ class StaticSiteAccessConfigResolverTest extends ConfigResolverTest
     protected function getScope(): string
     {
         return self::EXISTING_SA_NAME;
+    }
+
+    public function testResetFallsBackToCurrentSiteAccess(): void
+    {
+        $this->containerMock->expects(self::never())->method(self::anything());
+        $resolver = $this->getResolver();
+        self::assertInstanceOf(StaticSiteAccessConfigResolver::class, $resolver);
+        $resolver->setDefaultScope(self::UNDEFINED_SA_NAME);
+
+        $resolver->reset();
+
+        self::assertSame(self::EXISTING_SA_NAME, $resolver->getDefaultScope());
     }
 }
 
