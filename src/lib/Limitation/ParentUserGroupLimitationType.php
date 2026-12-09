@@ -77,8 +77,8 @@ class ParentUserGroupLimitationType extends AbstractPersistenceLimitationType im
                     "limitationValues[%key%] => '%value%' must be 1 (owner)",
                     null,
                     [
-                        'value' => $value,
-                        'key' => $key,
+                        '%value%' => $value,
+                        '%key%' => $key,
                     ]
                 );
             }

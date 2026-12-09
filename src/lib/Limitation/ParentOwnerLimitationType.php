@@ -74,8 +74,8 @@ class ParentOwnerLimitationType extends AbstractPersistenceLimitationType implem
                     "limitationValues[%key%] => '%value%' must be either 1 (owner) or 2 (session)",
                     null,
                     [
-                        'value' => $value,
-                        'key' => $key,
+                        '%value%' => $value,
+                        '%key%' => $key,
                     ]
                 );
             }
