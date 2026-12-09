@@ -57,6 +57,20 @@ final class PermissionAwareLocationResolver implements LocationResolver
 
         return $location;
     }
+
+    public function resolveParentLocation(Location $location): ?Location
+    {
+        // the tree root is its own parent
+        if ($location->getId() === $location->getParentLocationId()) {
+            return null;
+        }
+
+        try {
+            return $this->locationService->loadLocation($location->getParentLocationId());
+        } catch (NotFoundException | UnauthorizedException $e) {
+            return null;
+        }
+    }
 }
 
 class_alias(PermissionAwareLocationResolver::class, 'eZ\Publish\Core\Repository\LocationResolver\PermissionAwareLocationResolver');

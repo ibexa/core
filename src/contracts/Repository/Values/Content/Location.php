@@ -208,6 +208,11 @@ abstract class Location extends ValueObject
      */
     abstract public function getParentLocation(): ?Location;
 
+    public function getParentLocationId(): int
+    {
+        return $this->parentLocationId;
+    }
+
     public function getId(): int
     {
         return $this->id;

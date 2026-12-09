@@ -169,6 +169,12 @@ services:
         tags:
             - { name: twig.extension }
 
+    Ibexa\Core\MVC\Symfony\Templating\Twig\Extension\LocationExtension:
+        arguments:
+            $locationResolver: '@Ibexa\Core\Repository\LocationResolver\LocationResolver'
+        tags:
+            - { name: twig.extension }
+
     Ibexa\Core\MVC\Symfony\Templating\Twig\Extension\RenderLocationExtension:
         arguments:
             $renderLocationStrategy: '@Ibexa\Core\MVC\Symfony\Templating\RenderLocationStrategy'
