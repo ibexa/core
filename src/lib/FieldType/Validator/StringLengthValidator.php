@@ -48,7 +48,7 @@ class StringLengthValidator extends Validator
                 case 'maxStringLength':
                     if ($value !== false && !is_int($value) && !(null === $value)) {
                         $validationErrors[] = new ValidationError(
-                            sprintf('Validator parameter \'%s\' value must be of integer type', self::PARAMETER_NAME),
+                            "Validator parameter '%parameter%' value must be of integer type",
                             null,
                             [
                                 self::PARAMETER_NAME => $name,
