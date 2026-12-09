@@ -298,7 +298,11 @@ class ContentTypeDomainMapper extends ProxyAwareDomainMapper
         $validationErrors = [];
         if ($fieldDefinitionUpdateStruct->isSearchable && !$fieldType->isSearchable()) {
             $validationErrors[] = new ValidationError(
-                "FieldType '{$fieldDefinition->fieldTypeIdentifier}' is not searchable"
+                "FieldType '%fieldTypeIdentifier%' is not searchable",
+                null,
+                [
+                    '%fieldTypeIdentifier%' => $fieldDefinition->getFieldTypeIdentifier(),
+                ]
             );
         }
         $validationErrors = array_merge(

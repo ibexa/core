@@ -126,9 +126,11 @@ class Type extends FieldType implements TranslationContainerInterface
                 );
             } elseif (mb_strlen($keyword) > self::MAX_KEYWORD_LENGTH) {
                 $validationErrors[] = new ValidationError(
-                    'Keyword value must be less than or equal to ' . self::MAX_KEYWORD_LENGTH . ' characters.',
+                    'Keyword value must be less than or equal to %maxLength% characters.',
                     null,
-                    [],
+                    [
+                        '%maxLength%' => self::MAX_KEYWORD_LENGTH,
+                    ],
                     'values'
                 );
             }

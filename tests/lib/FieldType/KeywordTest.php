@@ -184,9 +184,9 @@ class KeywordTest extends FieldTypeTestCase
             new KeywordValue(['valid', str_repeat('a', $maxLen + 1)]),
             [
                 new ValidationError(
-                    'Keyword value must be less than or equal to ' . $maxLen . ' characters.',
+                    'Keyword value must be less than or equal to %maxLength% characters.',
                     null,
-                    [],
+                    ['%maxLength%' => $maxLen],
                     'values'
                 ),
             ],
