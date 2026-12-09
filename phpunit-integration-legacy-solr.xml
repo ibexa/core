@@ -47,6 +47,7 @@
       <exclude>tests/integration/Core/Repository/Permission/PermissionResolverResetTest.php</exclude>
       <exclude>tests/integration/Core/MVC/Symfony/SiteAccess/RouterResetTest.php</exclude>
       <exclude>tests/integration/Core/MVC/Symfony/SiteAccess/SiteAccessServiceResetTest.php</exclude>
+      <exclude>tests/integration/Core/MVC/Symfony/SiteAccess/ConfigResolverResetTest.php</exclude>
     </testsuite>
   </testsuites>
 </phpunit>
