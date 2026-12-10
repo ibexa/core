@@ -880,12 +880,45 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
         }
 
         if ($value = $_SERVER['SESSION_HANDLER_ID'] ?? false) {
-            $container->setParameter('ibexa.session.handler_id', $value);
+            $container->setParameter('ibexa.session.handler_id', self::escapeUrlEncodedCharacters($container, $value));
         }
 
         if ($value = $_SERVER['SESSION_SAVE_PATH'] ?? false) {
-            $container->setParameter('ibexa.session.save_path', $value);
+            $container->setParameter('ibexa.session.save_path', self::escapeUrlEncodedCharacters($container, $value));
         }
+    }
+
+    /**
+     * Escapes URL-encoded characters of a value from the environment, e.g. of a password in a DSN, so that the
+     * container does not read "%2Bc%" as a reference to parameter "2Bc". Other references (e.g. the default
+     * "%kernel.project_dir%/var/sessions/%kernel.environment%" or "%env(NAME)%") are kept, also right after an encoded
+     * character.
+     *
+     * Known limitation: a reference to a parameter that is not defined yet (e.g. one set by another bundle's load())
+     * and whose name starts with two hex digits (e.g. "%database_dir%") is taken for an encoded character.
+     */
+    private static function escapeUrlEncodedCharacters(
+        ContainerBuilder $container,
+        string $value
+    ): string {
+        $escaped = '';
+        $offset = 0;
+        while (($position = strpos($value, '%', $offset)) !== false) {
+            $escaped .= substr($value, $offset, $position - $offset);
+            preg_match('/\G%(?:%|([^%\s]++)%)?/', $value, $matches, 0, $position);
+            $token = $matches[0] ?? '%';
+            $name = $matches[1] ?? null;
+            if ($name !== null && preg_match('/^[0-9A-Fa-f]{2}/', $name) === 1 && !$container->hasParameter($name)) {
+                // Only the "%" of the encoded character, its closing "%" may open the next reference
+                $escaped .= '%%';
+                $offset = $position + 1;
+            } else {
+                $escaped .= $token;
+                $offset = $position + strlen($token);
+            }
+        }
+
+        return $escaped . substr($value, $offset);
     }
 
     /**
