@@ -22,6 +22,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
 use Ibexa\Core\Limitation\ContentTypeLimitationType;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Repository\Values\Content\ContentCreateStruct;
 use Ibexa\Core\Repository\Values\Content\Location;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -57,7 +58,7 @@ class ContentTypeLimitationTypeTest extends Base
      */
     public function testConstruct()
     {
-        return new ContentTypeLimitationType($this->getPersistenceMock());
+        return new ContentTypeLimitationType($this->getPersistenceMock(), new LimitationValueValidator());
     }
 
     /**

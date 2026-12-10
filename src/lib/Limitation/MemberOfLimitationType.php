@@ -9,7 +9,6 @@ declare(strict_types=1);
 namespace Ibexa\Core\Limitation;
 
 use Ibexa\Contracts\Core\Limitation\Type as SPILimitationTypeInterface;
-use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotImplementedException;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation as APILimitationValue;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\MemberOfLimitation;
@@ -21,7 +20,6 @@ use Ibexa\Contracts\Core\Repository\Values\User\UserRoleAssignment;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
-use Ibexa\Core\FieldType\ValidationError;
 
 final class MemberOfLimitationType extends AbstractPersistenceLimitationType implements SPILimitationTypeInterface
 {
@@ -57,27 +55,16 @@ final class MemberOfLimitationType extends AbstractPersistenceLimitationType imp
 
     public function validate(APILimitationValue $limitationValue)
     {
-        $validationErrors = [];
+        return $this->limitationValueValidator->validateValuesExist(
+            $limitationValue,
+            function ($id): void {
+                if ($id === self::SELF_USER_GROUP) {
+                    return;
+                }
 
-        foreach ($limitationValue->limitationValues as $key => $id) {
-            if ($id === self::SELF_USER_GROUP) {
-                continue;
-            }
-            try {
                 $this->persistence->contentHandler()->loadContentInfo($id);
-            } catch (NotFoundException $e) {
-                $validationErrors[] = new ValidationError(
-                    "limitationValues[%key%] => '%value%' does not exist in the backend",
-                    null,
-                    [
-                        '%value%' => $id,
-                        '%key%' => $key,
-                    ]
-                );
             }
-        }
-
-        return $validationErrors;
+        );
     }
 
     /**

@@ -16,6 +16,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation\NewObjectStateLimitat
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Limitation\NewObjectStateLimitationType;
 use Ibexa\Core\Repository\Values\Content\Content;
 use Ibexa\Core\Repository\Values\Content\Location;
@@ -54,7 +55,7 @@ class NewObjectStateLimitationTypeTest extends Base
      */
     public function testConstruct()
     {
-        return new NewObjectStateLimitationType($this->getPersistenceMock());
+        return new NewObjectStateLimitationType($this->getPersistenceMock(), new LimitationValueValidator());
     }
 
     /**

@@ -7,6 +7,7 @@
 
 namespace Ibexa\Core\Limitation;
 
+use Ibexa\Contracts\Core\FieldType\ValidationError;
 use Ibexa\Contracts\Core\Limitation\Target;
 use Ibexa\Contracts\Core\Limitation\Type as SPILimitationTypeInterface;
 use Ibexa\Contracts\Core\Persistence\Content\Location as SPILocation;
@@ -21,7 +22,6 @@ use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\BadStateException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
-use Ibexa\Core\FieldType\ValidationError;
 
 /**
  * ParentOwnerLimitation is a Content limitation.
@@ -45,14 +45,7 @@ class ParentOwnerLimitationType extends AbstractPersistenceLimitationType implem
             throw new InvalidArgumentType('$limitationValue->limitationValues', 'array', $limitationValue->limitationValues);
         }
 
-        foreach ($limitationValue->limitationValues as $key => $value) {
-            // Cast integers passed as string to int
-            if (is_string($value) && ctype_digit($value)) {
-                $limitationValue->limitationValues[$key] = (int)$value;
-            } elseif (!is_int($value)) {
-                throw new InvalidArgumentType("\$limitationValue->limitationValues[{$key}]", 'int', $value);
-            }
-        }
+        $this->limitationValueValidator->acceptIntValues($limitationValue);
     }
 
     /**
@@ -62,25 +55,11 @@ class ParentOwnerLimitationType extends AbstractPersistenceLimitationType implem
      *
      * @param APILimitationValue $limitationValue
      *
-     * @return \Ibexa\Contracts\Core\FieldType\ValidationError[]
+     * @return ValidationError[]
      */
     public function validate(APILimitationValue $limitationValue)
     {
-        $validationErrors = [];
-        foreach ($limitationValue->limitationValues as $key => $value) {
-            if ($value !== 1 && $value !== 2) {
-                $validationErrors[] = new ValidationError(
-                    "limitationValues[%key%] => '%value%' must be either 1 (owner) or 2 (session)",
-                    null,
-                    [
-                        '%value%' => $value,
-                        '%key%' => $key,
-                    ]
-                );
-            }
-        }
-
-        return $validationErrors;
+        return $this->limitationValueValidator->validateOwnerValues($limitationValue);
     }
 
     /**

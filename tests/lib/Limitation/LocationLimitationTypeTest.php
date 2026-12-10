@@ -20,6 +20,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation\LocationLimitation;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Limitation\LocationLimitationType;
 use Ibexa\Core\Repository\Values\Content\ContentCreateStruct;
 use Ibexa\Core\Repository\Values\Content\Location;
@@ -56,7 +57,7 @@ class LocationLimitationTypeTest extends Base
      */
     public function testConstruct()
     {
-        return new LocationLimitationType($this->getPersistenceMock());
+        return new LocationLimitationType($this->getPersistenceMock(), new LimitationValueValidator());
     }
 
     /**

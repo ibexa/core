@@ -5,10 +5,12 @@ parameters:
     ibexa.api.role.policy_map: {}
 
 services:
+    Ibexa\Core\Limitation\LimitationValueValidator: ~
+
     ## Implemented Limitations
     Ibexa\Core\Limitation\ContentTypeLimitationType:
         class: Ibexa\Core\Limitation\ContentTypeLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: Class}
 
@@ -23,49 +25,49 @@ services:
 
     Ibexa\Core\Limitation\LocationLimitationType:
         class: Ibexa\Core\Limitation\LocationLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: Node}
 
     Ibexa\Core\Limitation\OwnerLimitationType:
         class: Ibexa\Core\Limitation\OwnerLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: Owner}
 
     Ibexa\Core\Limitation\ParentContentTypeLimitationType:
         class: Ibexa\Core\Limitation\ParentContentTypeLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: ParentClass}
 
     Ibexa\Core\Limitation\ParentDepthLimitationType:
         class: Ibexa\Core\Limitation\ParentDepthLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: ParentDepth}
 
     Ibexa\Core\Limitation\ParentOwnerLimitationType:
         class: Ibexa\Core\Limitation\ParentOwnerLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: ParentOwner}
 
     Ibexa\Core\Limitation\ParentUserGroupLimitationType:
         class: Ibexa\Core\Limitation\ParentUserGroupLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: ParentGroup}
 
     Ibexa\Core\Limitation\SectionLimitationType:
         class: Ibexa\Core\Limitation\SectionLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: Section}
 
     Ibexa\Core\Limitation\NewSectionLimitationType:
         class: Ibexa\Core\Limitation\NewSectionLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: NewSection}
 
@@ -77,36 +79,38 @@ services:
 
     Ibexa\Core\Limitation\ObjectStateLimitationType:
         class: Ibexa\Core\Limitation\ObjectStateLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: State}
 
     Ibexa\Core\Limitation\NewObjectStateLimitationType:
         class: Ibexa\Core\Limitation\NewObjectStateLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: NewState}
 
     Ibexa\Core\Limitation\SubtreeLimitationType:
         class: Ibexa\Core\Limitation\SubtreeLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: Subtree}
 
     Ibexa\Core\Limitation\UserGroupLimitationType:
         class: Ibexa\Core\Limitation\UserGroupLimitationType
-        arguments: ['@ibexa.api.persistence_handler']
+        arguments: ['@ibexa.api.persistence_handler', '@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: Group}
 
     Ibexa\Core\Limitation\StatusLimitationType:
         class: Ibexa\Core\Limitation\StatusLimitationType
+        arguments: ['@Ibexa\Core\Limitation\LimitationValueValidator']
         tags:
             - {name: ibexa.permissions.limitation_type, alias: Status}
 
     Ibexa\Core\Limitation\ChangeOwnerLimitationType:
         arguments:
             $persistence: '@ibexa.api.persistence_handler'
+            $limitationValueValidator: '@Ibexa\Core\Limitation\LimitationValueValidator'
         tags:
             - { name: ibexa.permissions.limitation_type, alias: ChangeOwner }
 
@@ -138,11 +142,13 @@ services:
     Ibexa\Core\Limitation\MemberOfLimitationType:
         arguments:
             $persistence: '@ibexa.api.persistence_handler'
+            $limitationValueValidator: '@Ibexa\Core\Limitation\LimitationValueValidator'
         tags:
             - { name: ibexa.permissions.limitation_type, alias: MemberOf }
 
     Ibexa\Core\Limitation\RoleLimitationType:
         arguments:
             $persistence: '@ibexa.api.persistence_handler'
+            $limitationValueValidator: '@Ibexa\Core\Limitation\LimitationValueValidator'
         tags:
             - { name: ibexa.permissions.limitation_type, alias: Role }

@@ -75,14 +75,7 @@ class SubtreeLimitationType extends AbstractPersistenceLimitationType implements
                 $subtreeRootLocationId = end($pathArray);
                 $spiLocation = $this->persistence->locationHandler()->load($subtreeRootLocationId);
             } catch (APINotFoundException $e) {
-                $validationErrors[] = new ValidationError(
-                    "limitationValues[%key%] => '%value%' does not exist in the backend",
-                    null,
-                    [
-                        '%value%' => $path,
-                        '%key%' => $key,
-                    ]
-                );
+                $validationErrors[] = $this->limitationValueValidator->createValueNotFoundError($key, $path);
 
                 continue;
             }

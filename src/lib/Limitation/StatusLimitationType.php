@@ -7,6 +7,7 @@
 
 namespace Ibexa\Core\Limitation;
 
+use Ibexa\Contracts\Core\FieldType\ValidationError;
 use Ibexa\Contracts\Core\Limitation\Type as SPILimitationTypeInterface;
 use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotImplementedException;
@@ -19,13 +20,19 @@ use Ibexa\Contracts\Core\Repository\Values\User\UserReference as APIUserReferenc
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
-use Ibexa\Core\FieldType\ValidationError;
 
 /**
  * StatusLimitation is a Content Limitation.
  */
 class StatusLimitationType implements SPILimitationTypeInterface
 {
+    private LimitationValueValidator $limitationValueValidator;
+
+    public function __construct(LimitationValueValidator $limitationValueValidator)
+    {
+        $this->limitationValueValidator = $limitationValueValidator;
+    }
+
     /**
      * Accepts a Limitation value and checks for structural validity.
      *
@@ -43,11 +50,7 @@ class StatusLimitationType implements SPILimitationTypeInterface
             throw new InvalidArgumentType('$limitationValue->limitationValues', 'array', $limitationValue->limitationValues);
         }
 
-        foreach ($limitationValue->limitationValues as $key => $id) {
-            if (!is_string($id) && !is_int($id)) {
-                throw new InvalidArgumentType("\$limitationValue->limitationValues[{$key}]", 'int|string', $id);
-            }
-        }
+        $this->limitationValueValidator->acceptIntOrStringValues($limitationValue);
     }
 
     /**
@@ -57,7 +60,7 @@ class StatusLimitationType implements SPILimitationTypeInterface
      *
      * @param APILimitationValue $limitationValue
      *
-     * @return \Ibexa\Contracts\Core\FieldType\ValidationError[]
+     * @return ValidationError[]
      */
     public function validate(APILimitationValue $limitationValue)
     {
@@ -71,14 +74,7 @@ class StatusLimitationType implements SPILimitationTypeInterface
         $validationErrors = [];
         foreach ($limitationValue->limitationValues as $key => $status) {
             if (!isset($availableStatusSet[$status])) {
-                $validationErrors[] = new ValidationError(
-                    "limitationValues[%key%] => '%value%' does not exist in the backend",
-                    null,
-                    [
-                        '%value%' => $status,
-                        '%key%' => $key,
-                    ]
-                );
+                $validationErrors[] = $this->limitationValueValidator->createValueNotFoundError($key, $status);
             }
         }
 

@@ -7,6 +7,7 @@
 
 namespace Ibexa\Core\Limitation;
 
+use Ibexa\Contracts\Core\FieldType\ValidationError;
 use Ibexa\Contracts\Core\Limitation\Type as SPILimitationTypeInterface;
 use Ibexa\Contracts\Core\Persistence\Content\Location as SPILocation;
 use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException;
@@ -25,7 +26,6 @@ use Ibexa\Contracts\Core\Repository\Values\User\UserReference as APIUserReferenc
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
-use Ibexa\Core\FieldType\ValidationError;
 
 /**
  * ParentContentTypeLimitation is a Content limitation.
@@ -49,11 +49,7 @@ class ParentContentTypeLimitationType extends AbstractPersistenceLimitationType 
             throw new InvalidArgumentType('$limitationValue->limitationValues', 'array', $limitationValue->limitationValues);
         }
 
-        foreach ($limitationValue->limitationValues as $key => $id) {
-            if (!is_string($id) && !is_int($id)) {
-                throw new InvalidArgumentType("\$limitationValue->limitationValues[{$key}]", 'int|string', $id);
-            }
-        }
+        $this->limitationValueValidator->acceptIntOrStringValues($limitationValue);
     }
 
     /**
@@ -63,27 +59,14 @@ class ParentContentTypeLimitationType extends AbstractPersistenceLimitationType 
      *
      * @param APILimitationValue $limitationValue
      *
-     * @return \Ibexa\Contracts\Core\FieldType\ValidationError[]
+     * @return ValidationError[]
      */
     public function validate(APILimitationValue $limitationValue)
     {
-        $validationErrors = [];
-        foreach ($limitationValue->limitationValues as $key => $id) {
-            try {
-                $this->persistence->contentTypeHandler()->load($id);
-            } catch (APINotFoundException $e) {
-                $validationErrors[] = new ValidationError(
-                    "limitationValues[%key%] => '%value%' does not exist in the backend",
-                    null,
-                    [
-                        '%value%' => $id,
-                        '%key%' => $key,
-                    ]
-                );
-            }
-        }
-
-        return $validationErrors;
+        return $this->limitationValueValidator->validateValuesExist(
+            $limitationValue,
+            fn ($id) => $this->persistence->contentTypeHandler()->load($id)
+        );
     }
 
     /**
