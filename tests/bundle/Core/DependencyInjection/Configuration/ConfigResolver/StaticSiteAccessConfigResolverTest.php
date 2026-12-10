@@ -44,7 +44,7 @@ class StaticSiteAccessConfigResolverTest extends ConfigResolverTestCase
 
     public function testResetFallsBackToCurrentSiteAccess(): void
     {
-        $this->containerMock->expects(self::never())->method(self::anything());
+        $this->containerMock->expects($this->never())->method(self::anything());
         $resolver = $this->getResolver();
         self::assertInstanceOf(StaticSiteAccessConfigResolver::class, $resolver);
         $resolver->setDefaultScope(self::UNDEFINED_SA_NAME);
