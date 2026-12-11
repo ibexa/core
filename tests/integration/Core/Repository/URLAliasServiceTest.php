@@ -18,6 +18,7 @@ use Ibexa\Contracts\Core\Repository\Values\Content\ContentInfo;
 use Ibexa\Contracts\Core\Repository\Values\Content\Location;
 use Ibexa\Contracts\Core\Repository\Values\Content\URLAlias;
 use Ibexa\Core\Persistence\Legacy\Content\UrlAlias\SlugConverter;
+use Ibexa\Core\Repository\SiteAccessAware\Language\LanguageResolver;
 use Ibexa\Tests\Integration\Core\Repository\Common\SlugConverter as TestSlugConverter;
 use PDO;
 use RuntimeException;
@@ -148,6 +149,59 @@ class URLAliasServiceTest extends BaseTest
             ],
             $loadedUrlAlias
         );
+    }
+
+    public function testLoadThrowsNotFoundExceptionForTranslationNotInPrioritizedLanguages(): void
+    {
+        $urlAliasService = $this->getRepository()->getURLAliasService();
+        $createdUrlAlias = $this->createNorwegianCustomUrlAlias();
+
+        $this->expectException(NotFoundException::class);
+
+        $urlAliasService->load($createdUrlAlias->id);
+    }
+
+    public function testLoadWithShowAllTranslations(): void
+    {
+        $urlAliasService = $this->getRepository()->getURLAliasService();
+        $createdUrlAlias = $this->createNorwegianCustomUrlAlias();
+
+        $loadedUrlAlias = $urlAliasService->load($createdUrlAlias->id, true);
+
+        $this->assertUrlAliasPropertiesSame(
+            [
+                'type' => URLAlias::LOCATION,
+                'destination' => $this->generateId('location', 12),
+                'path' => '/My/Great-norwegian-site',
+                'languageCodes' => ['nor-NO'],
+                'alwaysAvailable' => false,
+                'isHistory' => false,
+                'isCustom' => true,
+                'forward' => false,
+            ],
+            $loadedUrlAlias
+        );
+    }
+
+    public function testLoadWithExplicitlyDisabledShowAllTranslationsOverridesConfiguredDefault(): void
+    {
+        $urlAliasService = $this->getRepository()->getURLAliasService();
+        $createdUrlAlias = $this->createNorwegianCustomUrlAlias();
+
+        /** @var LanguageResolver $languageResolver */
+        $languageResolver = $this->getSetupFactory()->getServiceContainer()->get(LanguageResolver::class);
+        $languageResolver->setShowAllTranslations(true);
+
+        try {
+            // Sanity check: configured default makes the alias loadable
+            self::assertSame($createdUrlAlias->id, $urlAliasService->load($createdUrlAlias->id)->id);
+
+            $this->expectException(NotFoundException::class);
+
+            $urlAliasService->load($createdUrlAlias->id, false);
+        } finally {
+            $languageResolver->setShowAllTranslations(false);
+        }
     }
 
     /**
@@ -1668,6 +1722,25 @@ class URLAliasServiceTest extends BaseTest
 
         $contentTypeService->updateContentTypeDraft($contentTypeDraft, $contentTypeUpdateStruct);
         $contentTypeService->publishContentTypeDraft($contentTypeDraft);
+    }
+
+    /**
+     * Creates a custom URL alias for Location 12 in a language outside the prioritized languages list.
+     */
+    private function createNorwegianCustomUrlAlias(): URLAlias
+    {
+        $repository = $this->getRepository();
+        $location = $repository->getLocationService()->loadLocation($this->generateId('location', 12));
+
+        $this->createLanguage('nor-NO', 'Norwegian');
+
+        return $repository->getURLAliasService()->createUrlAlias(
+            $location,
+            '/My/Great-norwegian-site',
+            'nor-NO',
+            false,
+            false
+        );
     }
 
     private function assertUrlAliasPropertiesSame(
