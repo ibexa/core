@@ -6,7 +6,7 @@
         {% set title = ibexa_content_name( content ) %}
     {% endif %}
     <title>{{ title|default( 'Home' ) }}</title>
-    <meta name="generator" content="Ibexa DXP"/>
+    <meta name="generator" content="Cohesivo"/>
     {% if content is defined and location is defined and location is not null and location.id is not null %}
         <link rel="canonical" href="{{ ibexa_path(location) }}" />
     {% elseif content is defined and content.contentInfo.mainLocationId %}
