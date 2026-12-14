@@ -7,6 +7,7 @@
 
 namespace Ibexa\Tests\Integration\Core\Repository;
 
+use Doctrine\DBAL\Connection;
 use Exception;
 use Ibexa\Contracts\Core\Repository\Exceptions\ForbiddenException;
 use Ibexa\Contracts\Core\Repository\Exceptions\InvalidArgumentException;
@@ -815,6 +816,55 @@ class RoleServiceTest extends BaseTestCase
         $roleService->loadRoleDraftByRoleId($nonExistingRoleId);
 
         /* END: Use Case */
+    }
+
+    /**
+     * Policies left behind by the removed ibexa/personalization package carry a `PersonalizationAccess`
+     * limitation, which can't be created through the API anymore. Such roles must still load and the
+     * limitation must never grant access.
+     */
+    public function testLoadRoleWithLegacyPersonalizationAccessLimitation(): void
+    {
+        $repository = $this->getRepository();
+        $roleService = $repository->getRoleService();
+
+        $roleCreate = $roleService->newRoleCreateStruct('legacyPersonalizationRole');
+        $roleCreate->addPolicy($roleService->newPolicyCreateStruct('content', 'read'));
+        $roleDraft = $roleService->createRole($roleCreate);
+        $roleService->publishRoleDraft($roleDraft);
+
+        // Also clears the persistence cache
+        $this->performRawDatabaseOperation(static function (Connection $connection) use ($roleDraft): void {
+            $policyId = $connection->fetchOne(
+                'SELECT id FROM ibexa_policy WHERE role_id = ?',
+                [$roleDraft->id]
+            );
+            $connection->insert('ibexa_policy_limitation', [
+                'identifier' => 'PersonalizationAccess',
+                'policy_id' => $policyId,
+            ]);
+            $connection->insert('ibexa_policy_limitation_value', [
+                'limitation_id' => $connection->lastInsertId(),
+                'value' => '1',
+            ]);
+        });
+
+        foreach ([
+            $roleService->loadRole($roleDraft->id),
+            $roleService->loadRoleByIdentifier('legacyPersonalizationRole'),
+        ] as $role) {
+            $policies = iterator_to_array($role->getPolicies());
+            self::assertCount(1, $policies);
+
+            $limitations = iterator_to_array($policies[0]->getLimitations(), false);
+            self::assertCount(1, $limitations);
+            self::assertSame('PersonalizationAccess', $limitations[0]->getIdentifier());
+
+            $limitationType = $roleService->getLimitationType('PersonalizationAccess');
+            self::assertFalse(
+                $limitationType->evaluate($limitations[0], $repository->getPermissionResolver()->getCurrentUserReference(), $role)
+            );
+        }
     }
 
     /**
