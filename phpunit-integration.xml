@@ -32,6 +32,7 @@
             <file>tests/integration/Core/Repository/ContentService/ImageAssetTest.php</file>
             <file>tests/integration/Core/Repository/ContentService/LoadVersionInfoTest.php</file>
             <file>tests/integration/Core/Repository/ContentService/DeleteContentTest.php</file>
+            <file>tests/integration/Core/Repository/ContentService/ReverseRelationCountTest.php</file>
             <file>tests/integration/Core/Repository/ContentService/MaxLanguagesContentServiceTest.php</file>
             <file>tests/integration/Core/Repository/SearchServiceBookmarkTest.php</file>
             <file>tests/integration/Core/Repository/SearchServiceContentNameTest.php</file>
