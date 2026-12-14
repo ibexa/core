@@ -15,7 +15,7 @@ use Ibexa\Contracts\Core\Repository\Values\ValueObject;
  *
  * @property-read string $id A unique identifier for the alias
  * @property-read int $type The type of the URL Alias i.e. one of URLAlias::LOCATION, URLAlias::RESOURCE, URLAlias::VIRTUAL
- * @property-read string|int $destination If type = URLAlias::LOCATION it is a Location id otherwise a string (e.g. /content/search)
+ * @property-read string|int|null $destination If type = URLAlias::LOCATION it is a Location id, if type = URLAlias::VIRTUAL it is null, otherwise a string (e.g. /content/search)
  * @property-read string $path the alias path
  * @property-read string[] $languageCodes the languages for which this alias is valid
  * @property-read bool $alwaysAvailable Fallback indicator for other languages
@@ -43,10 +43,11 @@ class URLAlias extends ValueObject
     protected int $type;
 
     /**
-     * If type = URLAlias::LOCATION it is a Location id
+     * If type = URLAlias::LOCATION it is a Location id,
+     * if type = URLAlias::VIRTUAL it is null,
      * otherwise a string (e.g. /content/search).
      */
-    protected string | int $destination;
+    protected string | int | null $destination;
 
     /**
      * the full path of the alias.
