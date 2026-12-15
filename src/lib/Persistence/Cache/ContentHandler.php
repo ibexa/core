@@ -824,7 +824,7 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
     }
 
     /**
-     * Loads the outgoing relations of the given version, or of all versions, bypassing the cache.
+     * Loads the outgoing relations of the given version, or of the current version when null, bypassing the cache.
      *
      * The cached ones can be stale: they skip trashed destinations, but recovering a destination does not invalidate them.
      *
