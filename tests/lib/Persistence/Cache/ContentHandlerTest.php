@@ -509,14 +509,20 @@ class ContentHandlerTest extends AbstractInMemoryCacheHandlerTest
 
         $innerHandlerMock = $this->createMock(SPIContentHandler::class);
         $this->persistenceHandlerMock
-            ->expects($this->exactly(6))
+            ->expects($this->exactly(5))
             ->method('contentHandler')
             ->willReturn($innerHandlerMock);
 
-        $innerHandlerMock
+        $this->cacheIdentifierGeneratorMock
             ->expects($this->once())
-            ->method('loadContentInfo')
-            ->with(2)
+            ->method('generateKey')
+            ->with('content_info', [], true)
+            ->willReturn('ibx-ci');
+
+        $this->inMemoryMock
+            ->expects($this->once())
+            ->method('get')
+            ->with('ibx-ci-2')
             ->willReturn(new ContentInfo(['id' => 2, 'currentVersionNo' => 2]));
 
         $innerHandlerMock

@@ -762,7 +762,7 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
         $this->logger->logCall(__METHOD__, ['content' => $contentId, 'version' => $versionNo, 'struct' => $struct]);
         // Reverse relations count only the published version, so the content items referenced by the version
         // published so far or by the new one gain or lose a reverse relation
-        $publishedVersionNo = $this->persistenceHandler->contentHandler()->loadContentInfo($contentId)->currentVersionNo;
+        $publishedVersionNo = $this->loadContentInfo($contentId)->currentVersionNo;
         $relations = $this->loadAllRelations($contentId, $versionNo);
         if ($publishedVersionNo !== $versionNo) {
             $relations = array_merge($relations, $this->loadAllRelations($contentId, $publishedVersionNo));
@@ -825,6 +825,8 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
 
     /**
      * Loads the outgoing relations of the given version, or of all versions, bypassing the cache.
+     *
+     * The cached ones can be stale: they skip trashed destinations, but recovering a destination does not invalidate them.
      *
      * @return Relation[]
      */
