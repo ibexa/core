@@ -107,8 +107,8 @@ final class ReverseRelationCountTest extends RepositoryTestCase
     {
         $target = $this->createFolder(['eng-US' => 'Target']);
         $subtreeRoot = $this->createFolder(['eng-US' => 'Subtree root']);
-        $child = $this->createFolder(['eng-US' => 'Child'], $this->getMainLocation($subtreeRoot)->id);
-        $this->createSourceReferencing($target, $this->getMainLocation($child)->id);
+        $child = $this->createFolder(['eng-US' => 'Child'], $this->getMainLocation($subtreeRoot)->getId());
+        $this->createSourceReferencing($target, $this->getMainLocation($child)->getId());
         $sourceOutside = $this->createSourceReferencing($target);
         self::assertSame(2, $this->contentService->countReverseRelations($target->getContentInfo()));
 
@@ -152,7 +152,7 @@ final class ReverseRelationCountTest extends RepositoryTestCase
     {
         $target = $this->createFolder(['eng-US' => 'Target']);
         $subtreeRoot = $this->createFolder(['eng-US' => 'Subtree root']);
-        $source = $this->createSourceReferencing($target, $this->getMainLocation($subtreeRoot)->id);
+        $source = $this->createSourceReferencing($target, $this->getMainLocation($subtreeRoot)->getId());
         self::assertSame(1, $this->contentService->countReverseRelations($target->getContentInfo()));
 
         $locationService = $this->getIbexaTestCore()->getLocationService();
