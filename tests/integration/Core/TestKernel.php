@@ -32,6 +32,8 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
  *
  * Registers the two Doctrine Migrations bundles for the Doctrine Migrations install path, which
  * tests/integration/bootstrap.php takes with IBEXA_TEST_SCHEMA_BUILDER_EVENT_ENABLED=0.
+ *
+ * Enables framework assets, so translation extraction can parse templates calling asset().
  */
 final class TestKernel extends BaseIbexaTestKernel
 {
@@ -39,6 +41,9 @@ final class TestKernel extends BaseIbexaTestKernel
     {
         $loader->load(static function (ContainerBuilder $container): void {
             $container->setParameter('ibexa.kernel.root_dir', dirname(__DIR__, 3));
+            $container->loadFromExtension('framework', [
+                'assets' => ['enabled' => true],
+            ]);
         });
 
         parent::registerContainerConfiguration($loader);

@@ -11,6 +11,11 @@
         <target><![CDATA[$limitationValue->limitationValues for '%identifier%' Limitation can not be empty]]></target>
         <note>key: $limitationValue-&gt;limitationValues for '%identifier%' Limitation can not be empty</note>
       </trans-unit>
+      <trans-unit id="c5cfb3d3b111339fa4c3c35bb4e016f38fe84699" resname="$limitationValue-&gt;limitationValues[%key%] =&gt; Invalid SiteAccess value &quot;%value%&quot;">
+        <source><![CDATA[$limitationValue->limitationValues[%key%] => Invalid SiteAccess value "%value%"]]></source>
+        <target><![CDATA[$limitationValue->limitationValues[%key%] => Invalid SiteAccess value "%value%"]]></target>
+        <note>key: $limitationValue-&gt;limitationValues[%key%] =&gt; Invalid SiteAccess value "%value%"</note>
+      </trans-unit>
       <trans-unit id="bdaae3444afba4eebebe2e0f684a0e56e81afafd" resname="'%actualValue%' is incorrect value">
         <source>'%actualValue%' is incorrect value</source>
         <target>'%actualValue%' is incorrect value</target>
@@ -30,6 +35,11 @@
         <source>A valid image file is required.</source>
         <target>A valid image file is required.</target>
         <note>key: A valid image file is required.</note>
+      </trans-unit>
+      <trans-unit id="7614e1b33fe59a977699a9e92a33771a7ca3b5f0" resname="All ISBN-13 characters need to be numeric">
+        <source>All ISBN-13 characters need to be numeric</source>
+        <target>All ISBN-13 characters need to be numeric</target>
+        <note>key: All ISBN-13 characters need to be numeric</note>
       </trans-unit>
       <trans-unit id="c007a4a555b90607676d583c8e48b5c7385b3bfd" resname="Alternative text is required.">
         <source>Alternative text is required.</source>
@@ -65,6 +75,11 @@
         <source>Argument 'BinaryFile::id' is invalid: '%id%' is wrong value, it does not contain prefix '%prefix%'. Is 'var_dir' config correct?</source>
         <target>Argument 'BinaryFile::id' is invalid: '%id%' is wrong value, it does not contain prefix '%prefix%'. Is 'var_dir' config correct?</target>
         <note>key: Argument 'BinaryFile::id' is invalid: '%id%' is wrong value, it does not contain prefix '%prefix%'. Is 'var_dir' config correct?</note>
+      </trans-unit>
+      <trans-unit id="bbb51598218a9f0b24420f9da61771bb50a7cc57" resname="Bad checksum, last digit of ISBN-13 should be %checkDigit%">
+        <source>Bad checksum, last digit of ISBN-13 should be %checkDigit%</source>
+        <target>Bad checksum, last digit of ISBN-13 should be %checkDigit%</target>
+        <note>key: Bad checksum, last digit of ISBN-13 should be %checkDigit%</note>
       </trans-unit>
       <trans-unit id="e88ed78511f95299a41927e3ca7336fed174046b" resname="Content &quot;%contentName%&quot; fields did not validate: %errors%">
         <source>Content "%contentName%" fields did not validate: %errors%</source>
@@ -171,6 +186,11 @@
         <target>FieldType '%fieldType%' expects setting '%setting%' to be of type '%type%'</target>
         <note>key: FieldType '%fieldType%' expects setting '%setting%' to be of type '%type%'</note>
       </trans-unit>
+      <trans-unit id="9a511a38dbdea8b3795867981addce960048a28f" resname="FieldType '%fieldTypeIdentifier%' is not searchable">
+        <source>FieldType '%fieldTypeIdentifier%' is not searchable</source>
+        <target>FieldType '%fieldTypeIdentifier%' is not searchable</target>
+        <note>key: FieldType '%fieldTypeIdentifier%' is not searchable</note>
+      </trans-unit>
       <trans-unit id="9fd939f460767fe70deca9a2253612faaf21541f" resname="ISBN value must be in a valid ISBN-10 format">
         <source>ISBN value must be in a valid ISBN-10 format</source>
         <target>ISBN value must be in a valid ISBN-10 format</target>
@@ -181,10 +201,25 @@
         <target>ISBN-10 must be 10 character length</target>
         <note>key: ISBN-10 must be 10 character length</note>
       </trans-unit>
+      <trans-unit id="7fb2006953d94efe4e02d2be3ebf81a415278a32" resname="ISBN-13 must be 13 digit, digit count is: %count%">
+        <source>ISBN-13 must be 13 digit, digit count is: %count%</source>
+        <target>ISBN-13 must be 13 digit, digit count is: %count%</target>
+        <note>key: ISBN-13 must be 13 digit, digit count is: %count%</note>
+      </trans-unit>
+      <trans-unit id="a30b738ef3e2691d7d84d2f645f39eec8b02a866" resname="ISBN-13 value must start with 978 or 979, got: %prefix%">
+        <source>ISBN-13 value must start with 978 or 979, got: %prefix%</source>
+        <target>ISBN-13 value must start with 978 or 979, got: %prefix%</target>
+        <note>key: ISBN-13 value must start with 978 or 979, got: %prefix%</note>
+      </trans-unit>
       <trans-unit id="6de49a02bf544fb50e2c6ecfc05848b02631ebf2" resname="Invalid login format">
         <source>Invalid login format</source>
         <target>Invalid login format</target>
         <note>key: Invalid login format</note>
+      </trans-unit>
+      <trans-unit id="38377059c555f1f1f15ddcd23c429dc40b0c821a" resname="Keyword value must be less than or equal to %maxLength% characters.">
+        <source>Keyword value must be less than or equal to %maxLength% characters.</source>
+        <target>Keyword value must be less than or equal to %maxLength% characters.</target>
+        <note>key: Keyword value must be less than or equal to %maxLength% characters.</note>
       </trans-unit>
       <trans-unit id="87d1caa3303a7197201d77b1bcb03ae38356097b" resname="Limitation '%limitation%' not found. It must be implemented or configured to use %blockingLimitation%">
         <source>Limitation '%limitation%' not found. It must be implemented or configured to use %blockingLimitation%</source>
@@ -396,6 +431,11 @@
         <target>The value must be a valid email address.</target>
         <note>key: The value must be a valid email address.</note>
       </trans-unit>
+      <trans-unit id="d2995be2fe977700cc973b1e8374eb9384744c13" resname="This password has been leaked in a data breach, it must not be used. Please use another password.">
+        <source>This password has been leaked in a data breach, it must not be used. Please use another password.</source>
+        <target>This password has been leaked in a data breach, it must not be used. Please use another password.</target>
+        <note>key: This password has been leaked in a data breach, it must not be used. Please use another password.</note>
+      </trans-unit>
       <trans-unit id="3b2e044f9c9821aef27834972d90f59f28b1a0b4" resname="Token '%tokenType%:%token%' expired on '%when%'">
         <source>Token '%tokenType%:%token%' expired on '%when%'</source>
         <target>Token '%tokenType%:%token%' expired on '%when%'</target>
@@ -405,6 +445,31 @@
         <source>User "%login%" already exists</source>
         <target>User "%login%" already exists</target>
         <note>key: User "%login%" already exists</note>
+      </trans-unit>
+      <trans-unit id="209aadff7fa12471cf2e08184ca16bc99ca13b72" resname="User password must be at least %length% characters long">
+        <source>User password must be at least %length% characters long</source>
+        <target>User password must be at least %length% characters long</target>
+        <note>key: User password must be at least %length% characters long</note>
+      </trans-unit>
+      <trans-unit id="9566b436dd3419214e0184ec28f0cf5cc7838d70" resname="User password must include at least one lower case letter">
+        <source>User password must include at least one lower case letter</source>
+        <target>User password must include at least one lower case letter</target>
+        <note>key: User password must include at least one lower case letter</note>
+      </trans-unit>
+      <trans-unit id="41533611cd45a4f8d899b4ac1f03ba225233f0b7" resname="User password must include at least one number">
+        <source>User password must include at least one number</source>
+        <target>User password must include at least one number</target>
+        <note>key: User password must include at least one number</note>
+      </trans-unit>
+      <trans-unit id="b80ae27fab78ed5393f18b620935d8be2a301292" resname="User password must include at least one special character">
+        <source>User password must include at least one special character</source>
+        <target>User password must include at least one special character</target>
+        <note>key: User password must include at least one special character</note>
+      </trans-unit>
+      <trans-unit id="4a64a11695025a2a5cb4dcf3eb75e86cfbf9aae1" resname="User password must include at least one upper case letter">
+        <source>User password must include at least one upper case letter</source>
+        <target>User password must include at least one upper case letter</target>
+        <note>key: User password must include at least one upper case letter</note>
       </trans-unit>
       <trans-unit id="883293f3c259167489768ede2a51ee202bf6f951" resname="Validator %validator% expects parameter %parameter% to be of %type% type.">
         <source>Validator %validator% expects parameter %parameter% to be of %type% type.</source>

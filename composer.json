@@ -81,6 +81,7 @@
         "phpstan/phpstan-phpunit": "^2.0",
         "phpstan/phpstan-symfony": "^2.0",
         "phpunit/phpunit": "^11.5",
+        "symfony/asset": "^8.1",
         "symfony/phpunit-bridge": "^8.1",
         "symfony/runtime": "^8.1",
         "webmozart/assert": "^2.3"
