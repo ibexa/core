@@ -989,9 +989,9 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
     }
 
     /**
-     * @dataProvider provideSessionEnvironmentVariables
+     * @dataProvider provideEnvironmentVariables
      */
-    public function testSessionEnvironmentVariableIsUsedAsGiven(
+    public function testEnvironmentVariableIsUsedAsGiven(
         string $variable,
         string $parameter,
         string $value,
@@ -1007,14 +1007,7 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
             // Like a parameter another extension defines in its load(), after IbexaCoreExtension::prepend()
             $this->container->setParameter('app.loaded_dir', '/srv/loaded');
 
-            $parameterBag = $this->container->getParameterBag();
-            self::assertSame(
-                $expected,
-                $parameterBag->unescapeValue($this->container->resolveEnvPlaceholders(
-                    $parameterBag->resolveValue($this->container->getParameter($parameter)),
-                    true
-                ))
-            );
+            self::assertSame($expected, $this->getResolvedParameter($parameter));
         } finally {
             unset($_SERVER[$variable], $_ENV['IBX_TEST_REDIS_PASSWORD'], $_SERVER['IBX_TEST_REDIS_PASSWORD']);
         }
@@ -1023,7 +1016,7 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
     /**
      * @return iterable<string, array{string, string, string, string}>
      */
-    public function provideSessionEnvironmentVariables(): iterable
+    public function provideEnvironmentVariables(): iterable
     {
         $savePaths = [
             'with a URL-encoded password' => ['tcp://redis:6379?auth=Ab%2Bc%2Fd%3De1', 'tcp://redis:6379?auth=Ab%2Bc%2Fd%3De1'],
@@ -1043,6 +1036,93 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
         }
 
         yield 'handler DSN with a URL-encoded password' => ['SESSION_HANDLER_ID', 'ibexa.session.handler_id', 'redis://user:p%40ss%2Fw@redis:6379', 'redis://user:p%40ss%2Fw@redis:6379'];
+        yield 'mailer transport with a URL-encoded password' => ['MAILER_TRANSPORT', 'mailer_transport', 'smtp://user:Ab%2Bc%2Fd%3De1@smtp.example.com:587', 'smtp://user:Ab%2Bc%2Fd%3De1@smtp.example.com:587'];
+        yield 'log type with encoded characters' => ['LOG_TYPE', 'log_type', 'stream%2Ba%2Bb', 'stream%2Ba%2Bb'];
+        yield 'purge type with encoded characters' => ['HTTPCACHE_PURGE_TYPE', 'purge_type', 'varnish%2Ba%2Bb', 'varnish%2Ba%2Bb'];
+    }
+
+    public function testDfsNfsPathIsUsedAsGiven(): void
+    {
+        $_SERVER['DFS_NFS_PATH'] = '/mnt/nfs%20share/%kernel.environment%';
+        $this->container->setParameter('database_charset', 'utf8mb4');
+        $this->container->setParameter('database_driver', 'pdo_mysql');
+        $this->container->setParameter('database_collation', 'utf8mb4_general_ci');
+        $this->container->setParameter('kernel.project_dir', __DIR__ . '/../Resources');
+
+        try {
+            $this->load();
+
+            self::assertSame('/mnt/nfs%20share/unit', $this->getResolvedParameter('dfs_nfs_path'));
+        } finally {
+            unset($_SERVER['DFS_NFS_PATH']);
+        }
+    }
+
+    /**
+     * @throws \JsonException
+     */
+    public function testPlatformShValuesAreUsedAsGiven(): void
+    {
+        // An encoded character followed by something that would be a parameter reference in a value from configuration
+        $password = 'p%2B%kernel.environment%';
+        $_SERVER['PLATFORM_RELATIONSHIPS'] = base64_encode(json_encode([
+            'dfs_database' => [
+                [
+                    'scheme' => 'mysql',
+                    'username' => 'dfs',
+                    'password' => $password,
+                    'host' => 'database.internal',
+                    'port' => 3306,
+                    'path' => 'dfs',
+                    'query' => ['is_master' => true],
+                ],
+            ],
+            'elasticsearch' => [
+                [
+                    'scheme' => 'http',
+                    'username' => 'elastic',
+                    'password' => $password,
+                    'host' => 'elasticsearch.internal',
+                    'port' => 9200,
+                    'path' => null,
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR));
+        $_SERVER['PLATFORM_ROUTES'] = base64_encode(json_encode([
+            'https://www.example.com/' => ['type' => 'upstream', 'upstream' => 'varnish', 'primary' => true],
+        ], JSON_THROW_ON_ERROR));
+        $_SERVER['PLATFORMSH_DFS_NFS_PATH'] = 'var/nfs%20share/%kernel.environment%';
+        $_SERVER['PLATFORM_PROJECT_ENTROPY'] = '';
+        $_SERVER['HTTPCACHE_USERNAME'] = 'varnish';
+        $_SERVER['HTTPCACHE_PASSWORD'] = 'a+b/c';
+        $this->container->setParameter('database_charset', 'utf8mb4');
+        $this->container->setParameter('database_collation', 'utf8mb4_general_ci');
+        $this->container->setParameter('kernel.project_dir', __DIR__ . '/../Resources');
+
+        try {
+            $this->load();
+
+            self::assertSame(
+                'mysql://dfs:p%2B%kernel.environment%@database.internal:3306/dfs',
+                $this->getResolvedParameter('dfs_database_url')
+            );
+            self::assertSame(
+                'http://elastic:p%2B%kernel.environment%@elasticsearch.internal:9200',
+                $this->getResolvedParameter('elasticsearch_dsn')
+            );
+            self::assertSame('https://varnish:a%2Bb%2Fc@www.example.com', $this->getResolvedParameter('purge_server'));
+            // Unlike the credentials, the path is set by the user, so parameter references in it are kept
+            self::assertSame(__DIR__ . '/../Resources/var/nfs%20share/unit', $this->getResolvedParameter('dfs_nfs_path'));
+        } finally {
+            unset(
+                $_SERVER['PLATFORM_RELATIONSHIPS'],
+                $_SERVER['PLATFORM_ROUTES'],
+                $_SERVER['PLATFORMSH_DFS_NFS_PATH'],
+                $_SERVER['PLATFORM_PROJECT_ENTROPY'],
+                $_SERVER['HTTPCACHE_USERNAME'],
+                $_SERVER['HTTPCACHE_PASSWORD']
+            );
+        }
     }
 
     public function testSessionSavePathReferencingUnknownParameterStillFails(): void
@@ -1057,6 +1137,22 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
         } finally {
             unset($_SERVER['SESSION_SAVE_PATH']);
         }
+    }
+
+    /**
+     * Returns the parameter's value as the compiled container sees it: with parameter references and environment
+     * variables resolved and "%%" unescaped.
+     *
+     * @return mixed
+     */
+    private function getResolvedParameter(string $name)
+    {
+        $parameterBag = $this->container->getParameterBag();
+
+        return $parameterBag->unescapeValue($this->container->resolveEnvPlaceholders(
+            $parameterBag->resolveValue($this->container->getParameter($name)),
+            true
+        ));
     }
 
     /**
