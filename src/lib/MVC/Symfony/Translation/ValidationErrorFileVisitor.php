@@ -96,8 +96,8 @@ class ValidationErrorFileVisitor implements LoggerAwareInterface, FileVisitorInt
     {
         if (
             !$node instanceof Node\Expr\New_
-            || !is_string($node->class)
-            || strtolower($node->class) !== 'validationerror'
+            || !$node->class instanceof Node\Name
+            || strtolower((string)$node->class) !== 'validationerror'
             // no argument, or a first-class callable / partial application placeholder: nothing to extract
             || !isset($node->args[0])
             || !$node->args[0] instanceof Arg
