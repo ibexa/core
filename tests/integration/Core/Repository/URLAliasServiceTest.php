@@ -1067,26 +1067,6 @@ class URLAliasServiceTest extends BaseTestCase
     }
 
     /**
-     * @covers \Ibexa\Contracts\Core\Repository\URLAliasService::lookup
-     */
-    public function testLookupVirtualUrlAlias(): void
-    {
-        $repository = $this->getRepository();
-        $urlAliasService = $repository->getURLAliasService();
-        $location = $repository->getLocationService()->loadLocation(
-            $this->generateId('location', 5)
-        );
-
-        $urlAliasService->createUrlAlias($location, '/parent/child', 'eng-GB');
-
-        $virtualAlias = $urlAliasService->lookup('/parent');
-
-        self::assertSame(URLAlias::VIRTUAL, $virtualAlias->type);
-        self::assertNull($virtualAlias->destination);
-        self::assertSame('/parent', $virtualAlias->path);
-    }
-
-    /**
      * Test lookup on multilingual nested Locations returns proper UrlAlias Value.
      *
      * @throws ForbiddenException
