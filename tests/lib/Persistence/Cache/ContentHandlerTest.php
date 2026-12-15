@@ -56,7 +56,6 @@ class ContentHandlerTest extends AbstractInMemoryCacheHandlerTest
             ['removeRelation', [66, APIRelation::COMMON, 2], [['content', [2], false], ['relation', [66], false]], null, ['c-2', 're-66']],
             ['loadRelations', [2, 1, 3]],
             ['loadReverseRelations', [2, 3]],
-            //['publish', [2, 3, new MetadataUpdateStruct()]], own test for relations complexity
             [
                 'listVersions',
                 [2, 1],
