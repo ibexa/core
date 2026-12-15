@@ -30,6 +30,18 @@ final class ReverseRelationCountTest extends RepositoryTestCase
         $this->contentService = $this->getIbexaTestCore()->getContentService();
     }
 
+    public function testCountsAUseInTheFirstPublishedVersionAfterTheCountWasCached(): void
+    {
+        $target = $this->createFolder(['eng-US' => 'Target']);
+        $draft = $this->createFolderDraft(['eng-US' => 'Source']);
+        $this->contentService->addRelation($draft->getVersionInfo(), $target->getContentInfo());
+        self::assertSame(0, $this->contentService->countReverseRelations($target->getContentInfo()));
+
+        $source = $this->contentService->publishVersion($draft->getVersionInfo());
+
+        $this->assertReverseRelationSources([$source], $target);
+    }
+
     public function testCountsAUsePublishedAfterTheCountWasCached(): void
     {
         $target = $this->createFolder(['eng-US' => 'Target']);
