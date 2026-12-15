@@ -292,6 +292,28 @@ final class DoctrineDatabase extends Gateway
         return (int) $query->execute()->fetchOne();
     }
 
+    public function loadSubtreeRelationDestinationIds(string $path): array
+    {
+        $query = $this->createNodeQueryBuilder(['DISTINCT l.to_contentobject_id']);
+        $expr = $query->expr();
+        $query
+            ->innerJoin('t', ContentGateway::CONTENT_ITEM_TABLE, 'c', 'c.id = t.contentobject_id')
+            ->innerJoin(
+                'c',
+                ContentGateway::CONTENT_RELATION_TABLE,
+                'l',
+                (string)$expr->and(
+                    'l.from_contentobject_id = c.id',
+                    'l.from_contentobject_version = c.current_version'
+                )
+            )
+            ->andWhere(
+                $expr->like('t.path_string', $query->createPositionalParameter($path . '%'))
+            );
+
+        return array_map('intval', array_values($query->execute()->fetchFirstColumn()));
+    }
+
     /**
      * Return constraint which limits the given $query to the subtree starting at $rootLocationId.
      */

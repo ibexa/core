@@ -130,6 +130,14 @@ abstract class Gateway
     abstract public function getSubtreeSize(string $path): int;
 
     /**
+     * Returns the IDs of the content items referenced by the current versions of the content items located in the subtree
+     * of the given path (including its root).
+     *
+     * @return list<int>
+     */
+    abstract public function loadSubtreeRelationDestinationIds(string $path): array;
+
+    /**
      * Returns data for the first level children of the location identified by given $locationId.
      */
     abstract public function getChildren(int $locationId): array;

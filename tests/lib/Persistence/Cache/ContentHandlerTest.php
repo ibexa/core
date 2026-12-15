@@ -11,6 +11,8 @@ use Ibexa\Contracts\Core\Persistence\Content;
 use Ibexa\Contracts\Core\Persistence\Content\ContentInfo;
 use Ibexa\Contracts\Core\Persistence\Content\CreateStruct;
 use Ibexa\Contracts\Core\Persistence\Content\Handler as SPIContentHandler;
+use Ibexa\Contracts\Core\Persistence\Content\Location;
+use Ibexa\Contracts\Core\Persistence\Content\Location\Handler as SPILocationHandler;
 use Ibexa\Contracts\Core\Persistence\Content\MetadataUpdateStruct;
 use Ibexa\Contracts\Core\Persistence\Content\Relation;
 use Ibexa\Contracts\Core\Persistence\Content\Relation as SPIRelation;
@@ -447,21 +449,32 @@ class ContentHandlerTest extends AbstractInMemoryCacheHandlerTest
 
         $innerHandlerMock = $this->createMock(SPIContentHandler::class);
         $this->persistenceHandlerMock
-            ->expects($this->exactly(4))
+            ->expects($this->exactly(2))
             ->method('contentHandler')
             ->willReturn($innerHandlerMock);
 
-        $innerHandlerMock
+        $innerLocationHandlerMock = $this->createMock(SPILocationHandler::class);
+        $this->persistenceHandlerMock
             ->expects($this->once())
-            ->method('countRelations')
-            ->with(2, null)
-            ->willReturn(1);
+            ->method('locationHandler')
+            ->willReturn($innerLocationHandlerMock);
 
-        $innerHandlerMock
+        $innerLocationHandlerMock
             ->expects($this->once())
-            ->method('loadRelationList')
-            ->with(2, 1, 0, null)
-            ->willReturn([new SPIRelation(['destinationContentId' => 7])]);
+            ->method('loadLocationsByContent')
+            ->with(2)
+            ->willReturn([
+                new Location(['id' => 12, 'pathString' => '/1/2/12/']),
+                new Location(['id' => 13, 'pathString' => '/1/3/13/']),
+            ]);
+
+        $innerLocationHandlerMock
+            ->expects($this->exactly(2))
+            ->method('loadSubtreeRelationDestinationIds')
+            ->willReturnMap([
+                ['/1/2/12/', [7]],
+                ['/1/3/13/', [7, 8]],
+            ]);
 
         $innerHandlerMock
             ->expects($this->once())
@@ -484,19 +497,20 @@ class ContentHandlerTest extends AbstractInMemoryCacheHandlerTest
             ->method('deleteItem');
 
         $this->cacheIdentifierGeneratorMock
-            ->expects($this->exactly(3))
+            ->expects($this->exactly(4))
             ->method('generateTag')
             ->withConsecutive(
                 ['content_reverse_relations', [7], false],
+                ['content_reverse_relations', [8], false],
                 ['content', [42], false],
                 ['content', [2], false]
             )
-            ->willReturnOnConsecutiveCalls('crr-7', 'c-42', 'c-2');
+            ->willReturnOnConsecutiveCalls('crr-7', 'crr-8', 'c-42', 'c-2');
 
         $this->cacheMock
             ->expects($this->once())
             ->method('invalidateTags')
-            ->with(['c-42', 'c-2', 'crr-7']);
+            ->with(['c-42', 'c-2', 'crr-7', 'crr-8']);
 
         $handler = $this->persistenceCacheHandler->contentHandler();
         $handler->deleteContent(2);
@@ -552,7 +566,7 @@ class ContentHandlerTest extends AbstractInMemoryCacheHandlerTest
             ->willReturn($content);
 
         $this->cacheIdentifierGeneratorMock
-            ->expects($this->exactly(4))
+            ->expects($this->exactly(3))
             ->method('generateTag')
             ->willReturnMap([
                 ['content', [2], false, 'c-2'],

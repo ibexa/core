@@ -14,6 +14,8 @@ use Ibexa\Contracts\Core\Persistence\Content\Location\UpdateStruct;
 
 class LocationHandler extends AbstractInMemoryPersistenceHandler implements LocationHandlerInterface
 {
+    use ReverseRelationsTagsTrait;
+
     private const CONTENT_IDENTIFIER = 'content';
     private const LOCATION_IDENTIFIER = 'location';
     private const LOCATION_PATH_IDENTIFIER = 'location_path';
@@ -273,7 +275,15 @@ class LocationHandler extends AbstractInMemoryPersistenceHandler implements Loca
             'newOwner' => $newOwnerId,
         ]);
 
-        return $this->persistenceHandler->locationHandler()->copySubtree($sourceId, $destinationParentId, $newOwnerId);
+        $copy = $this->persistenceHandler->locationHandler()->copySubtree($sourceId, $destinationParentId, $newOwnerId);
+
+        // The content items referenced by the copied ones gain a reverse relation
+        $tags = $this->getReverseRelationsTags($this->loadSubtreeRelationDestinationIds($copy->pathString));
+        if (!empty($tags)) {
+            $this->cache->invalidateTags($tags);
+        }
+
+        return $copy;
     }
 
     public function getSubtreeSize(string $path): int
@@ -283,6 +293,13 @@ class LocationHandler extends AbstractInMemoryPersistenceHandler implements Loca
         ]);
 
         return $this->persistenceHandler->locationHandler()->getSubtreeSize($path);
+    }
+
+    public function loadSubtreeRelationDestinationIds(string $path): array
+    {
+        $this->logger->logCall(__METHOD__, ['path' => $path]);
+
+        return $this->persistenceHandler->locationHandler()->loadSubtreeRelationDestinationIds($path);
     }
 
     /**
@@ -434,11 +451,15 @@ class LocationHandler extends AbstractInMemoryPersistenceHandler implements Loca
     public function removeSubtree($locationId)
     {
         $this->logger->logCall(__METHOD__, ['location' => $locationId]);
+        // The content items referenced by the removed ones lose a reverse relation
+        $destinationIds = $this->loadSubtreeRelationDestinationIds($this->load($locationId)->pathString);
+
         $return = $this->persistenceHandler->locationHandler()->removeSubtree($locationId);
 
-        $this->cache->invalidateTags([
-            $this->cacheIdentifierGenerator->generateTag(self::LOCATION_PATH_IDENTIFIER, [$locationId]),
-        ]);
+        $this->cache->invalidateTags(array_merge(
+            [$this->cacheIdentifierGenerator->generateTag(self::LOCATION_PATH_IDENTIFIER, [$locationId])],
+            $this->getReverseRelationsTags($destinationIds)
+        ));
 
         return $return;
     }

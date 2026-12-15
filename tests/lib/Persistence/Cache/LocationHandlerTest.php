@@ -31,7 +31,6 @@ class LocationHandlerTest extends AbstractInMemoryCacheHandlerTest
     {
         // string $method, array $arguments, array? $tagGeneratingArguments, array? $keyGeneratingArguments, array? $tags, array? $key, ?mixed $returnValue
         return [
-            ['copySubtree', [12, 45]],
             ['move', [12, 45], [['location_path', [12], false]], null, ['lp-12']],
             ['markSubtreeModified', [12]],
             ['hide', [12], [['location_path', [12], false]], null, ['lp-12']],
@@ -67,12 +66,60 @@ class LocationHandlerTest extends AbstractInMemoryCacheHandlerTest
                 null,
                 ['c-4', 'ragl-4'],
             ],
-            ['removeSubtree', [12], [['location_path', [12], false]], null, ['lp-12']],
             ['deleteChildrenDrafts', [12], [['location_path', [12], false]], null, ['lp-12']],
             ['setSectionForSubtree', [12, 2], [['location_path', [12], false]], null, ['lp-12']],
             ['changeMainLocation', [4, 12], [['content', [4], false]], null, ['c-4']],
             ['countLocationsByContent', [4]],
         ];
+    }
+
+    public function testRemoveSubtreeInvalidatesReverseRelationCountsOfReferencedContent(): void
+    {
+        $this->cacheIdentifierGeneratorMock
+            ->expects($this->once())
+            ->method('generateKey')
+            ->with('location', [], true)
+            ->willReturn('ibx-l');
+
+        $this->inMemoryMock
+            ->expects($this->once())
+            ->method('get')
+            ->with('ibx-l-12-1')
+            ->willReturn(new Location(['id' => 12, 'pathString' => '/1/2/12/']));
+
+        $innerHandlerMock = $this->createMock(SPILocationHandler::class);
+        $this->persistenceHandlerMock
+            ->expects($this->exactly(2))
+            ->method('locationHandler')
+            ->willReturn($innerHandlerMock);
+
+        $innerHandlerMock
+            ->expects($this->once())
+            ->method('loadSubtreeRelationDestinationIds')
+            ->with('/1/2/12/')
+            ->willReturn([7, 5]);
+
+        $innerHandlerMock
+            ->expects($this->once())
+            ->method('removeSubtree')
+            ->with(12)
+            ->willReturn(true);
+
+        $this->cacheIdentifierGeneratorMock
+            ->expects($this->exactly(3))
+            ->method('generateTag')
+            ->willReturnMap([
+                ['location_path', [12], false, 'lp-12'],
+                ['content_reverse_relations', [7], false, 'crr-7'],
+                ['content_reverse_relations', [5], false, 'crr-5'],
+            ]);
+
+        $this->cacheMock
+            ->expects($this->once())
+            ->method('invalidateTags')
+            ->with(['lp-12', 'crr-7', 'crr-5']);
+
+        self::assertTrue($this->persistenceCacheHandler->locationHandler()->removeSubtree(12));
     }
 
     public function providerForCachedLoadMethodsHit(): array

@@ -14,6 +14,8 @@ use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion;
 
 class TrashHandler extends AbstractHandler implements TrashHandlerInterface
 {
+    use ReverseRelationsTagsTrait;
+
     private const EMPTY_TRASH_BULK_SIZE = 100;
     private const CONTENT_IDENTIFIER = 'content';
     private const LOCATION_PATH_IDENTIFIER = 'location_path';
@@ -36,7 +38,10 @@ class TrashHandler extends AbstractHandler implements TrashHandlerInterface
     {
         $this->logger->logCall(__METHOD__, ['locationId' => $locationId]);
 
-        $contentId = $this->persistenceHandler->locationHandler()->load($locationId)->contentId;
+        $location = $this->persistenceHandler->locationHandler()->load($locationId);
+        $contentId = $location->contentId;
+        // The content items referenced by the trashed ones lose a reverse relation
+        $destinationIds = $this->persistenceHandler->locationHandler()->loadSubtreeRelationDestinationIds($location->pathString);
         $reverseRelations = $this->persistenceHandler->contentHandler()->loadRelations($contentId);
         $roleAssignments = $this->persistenceHandler->userHandler()->loadRoleAssignmentsByGroupId($contentId);
 
@@ -65,7 +70,8 @@ class TrashHandler extends AbstractHandler implements TrashHandlerInterface
                 $this->cacheIdentifierGenerator->generateTag(self::LOCATION_PATH_IDENTIFIER, [$locationId]),
             ],
             $relationTags,
-            $roleAssignmentTags
+            $roleAssignmentTags,
+            $this->getReverseRelationsTags($destinationIds)
         );
         $this->cache->invalidateTags(array_values(array_unique($tags)));
 

@@ -117,7 +117,7 @@ class TrashHandlerTest extends AbstractCacheHandlerTest
 
         $locationHandlerMock
             ->method('load')
-            ->willReturn(new Location(['id' => $locationId, 'contentId' => $contentId]));
+            ->willReturn(new Location(['id' => $locationId, 'contentId' => $contentId, 'pathString' => "/1/2/$locationId/"]));
 
         $userHandlerMock
             ->method('loadRoleAssignmentsByGroupId')
