@@ -135,6 +135,12 @@ services:
         arguments: ['AntiSpam']
         tags: [{name: ibexa.permissions.limitation_type, alias: AntiSpam}]
 
+    # Limitation of the removed ibexa/personalization package (policies left in databases upgraded from 5.0)
+    ibexa.api.role.limitation_type.personalization_access:
+        class: Ibexa\Core\Limitation\BlockingLimitationType
+        arguments: ['PersonalizationAccess']
+        tags: [{name: ibexa.permissions.limitation_type, alias: PersonalizationAccess}]
+
     Ibexa\Core\Limitation\MemberOfLimitationType:
         arguments:
             $persistence: '@ibexa.api.persistence_handler'
