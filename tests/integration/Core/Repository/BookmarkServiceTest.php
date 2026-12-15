@@ -31,6 +31,9 @@ class BookmarkServiceTest extends BaseTest
     public const LOCATION_ID_BOOKMARKED = 5;
     public const LOCATION_ID_NOT_BOOKMARKED = 44;
 
+    private const VIRTUAL_ROOT_LOCATION_ID = 1;
+    private const TOP_LEVEL_LOCATION_ID = 2;
+
     public function testIsBookmarked()
     {
         $repository = $this->getRepository();
@@ -89,6 +92,37 @@ class BookmarkServiceTest extends BaseTest
         $location = $locationService->loadLocation($this->generateId('location', self::LOCATION_ID_BOOKMARKED));
         $bookmarkService->createBookmark($location);
         /* END: Use Case */
+    }
+
+    /**
+     * The virtual root holds no content item: its bookmark used to be saved, but never listed, and
+     * reindexing after the save failed with a NotFoundException.
+     */
+    public function testCreateBookmarkRefusesVirtualRootLocation(): void
+    {
+        $repository = $this->getRepository();
+        $bookmarkService = $repository->getBookmarkService();
+        $virtualRootLocation = $repository->getLocationService()->loadLocation(self::VIRTUAL_ROOT_LOCATION_ID);
+
+        try {
+            $bookmarkService->createBookmark($virtualRootLocation);
+            self::fail('The virtual root Location should not be bookmarked');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringContainsString('virtual root', $e->getMessage());
+        }
+
+        self::assertFalse($bookmarkService->isBookmarked($virtualRootLocation));
+    }
+
+    public function testCreateBookmarkOfTopLevelLocation(): void
+    {
+        $repository = $this->getRepository();
+        $bookmarkService = $repository->getBookmarkService();
+        $topLevelLocation = $repository->getLocationService()->loadLocation(self::TOP_LEVEL_LOCATION_ID);
+
+        $bookmarkService->createBookmark($topLevelLocation);
+
+        self::assertTrue($bookmarkService->isBookmarked($topLevelLocation));
     }
 
     public function testDeleteBookmark()
