@@ -4279,12 +4279,6 @@ parameters:
 			path: src/bundle/Core/Imagine/PlaceholderProvider/GenericProvider.php
 
 		-
-			message: '#^Parameter \#2 \$font of method Imagine\\Draw\\DrawerInterface\:\:text\(\) expects Imagine\\Image\\AbstractFont, Imagine\\Image\\FontInterface given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/bundle/Core/Imagine/PlaceholderProvider/GenericProvider.php
-
-		-
 			message: '#^Parameter \#2 \$height of class Imagine\\Image\\Box constructor expects int, int\|null given\.$#'
 			identifier: argument.type
 			count: 1
