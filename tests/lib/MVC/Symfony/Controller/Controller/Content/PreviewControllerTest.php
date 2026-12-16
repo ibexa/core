@@ -354,11 +354,7 @@ final class PreviewControllerTest extends TestCase
         SiteAccess $originalSiteAccess,
         ?SiteAccess $previewSiteAccess = null
     ): void {
-        $this->previewHelper
-            ->expects(self::exactly(2))
-            ->method('setPreviewActive')
-            ->withConsecutive([true], [false])
-        ;
+        $this->expectPreviewEnded();
 
         $this->previewHelper
             ->expects(self::once())
@@ -384,10 +380,5 @@ final class PreviewControllerTest extends TestCase
                 ->willReturn($previewSiteAccess)
             ;
         }
-
-        $this->previewHelper
-            ->expects(self::once())
-            ->method('restoreConfigScope')
-        ;
     }
 }
