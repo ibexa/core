@@ -52,6 +52,21 @@ final class MaintenanceModeCommandTest extends TestCase
         self::assertSame(Command::SUCCESS, $exitCode);
     }
 
+    public function testEnablePassesPurgeOptionToTheService(): void
+    {
+        $service = $this->createMock(MaintenanceModeServiceInterface::class);
+        $service->expects(self::once())->method('enable')->with(self::callback(
+            static fn (MaintenanceModeOptions $options): bool => $options->shouldPurge()
+        ));
+        $service->method('getStatus')->willReturn(
+            new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE)
+        );
+
+        $tester = new CommandTester(new MaintenanceModeCommand($service));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable', '--purge' => true]));
+    }
+
     /**
      * @dataProvider provideEnableStatuses
      *
@@ -69,7 +84,9 @@ final class MaintenanceModeCommandTest extends TestCase
 
         self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable'] + $input));
         self::assertStringContainsString('Maintenance mode enabled.', $tester->getDisplay());
-        self::assertSame($expectNote, strpos($tester->getDisplay(), 'lock file takes precedence') !== false);
+
+        $note = self::stringContains('lock file takes precedence');
+        self::assertThat($tester->getDisplay(), $expectNote ? $note : self::logicalNot($note));
     }
 
     /**
