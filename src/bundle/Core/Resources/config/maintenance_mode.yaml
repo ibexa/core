@@ -1,0 +1,31 @@
+parameters:
+    # JSON lock file, checked before the Setting service. An empty file (e.g. created with `touch`) puts all SiteAccesses in maintenance.
+    ibexa.maintenance_mode.lock_file: '%kernel.project_dir%/var/maintenance.lock'
+
+services:
+    _defaults:
+        autowire: false
+        autoconfigure: false
+        public: false
+
+    Ibexa\Core\MaintenanceMode\SystemClock: ~
+
+    Ibexa\Core\MaintenanceMode\ClockInterface:
+        alias: Ibexa\Core\MaintenanceMode\SystemClock
+
+    Ibexa\Core\MaintenanceMode\Storage\LockFileStorage:
+        arguments:
+            $path: '%ibexa.maintenance_mode.lock_file%'
+
+    Ibexa\Core\MaintenanceMode\Storage\SettingStorage:
+        arguments:
+            $settingService: '@Ibexa\Contracts\Core\Repository\SettingService'
+            $repository: '@ibexa.api.repository'
+            $cache: '@ibexa.cache_pool'
+
+    Ibexa\Core\MaintenanceMode\Storage\ChainStorage:
+        arguments:
+            $storages:
+                - '@Ibexa\Core\MaintenanceMode\Storage\LockFileStorage'
+                - '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
+            $logger: '@logger'
