@@ -1,0 +1,374 @@
+<?php
+
+/**
+ * @copyright Copyright (C) Ibexa AS. All rights reserved.
+ * @license For full copyright and license information view LICENSE file distributed with this source code.
+ */
+declare(strict_types=1);
+
+namespace Ibexa\Tests\Bundle\Core\EventSubscriber;
+
+use DateTimeImmutable;
+use Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber;
+use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
+use Ibexa\Core\MaintenanceMode\ClockInterface;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
+use Ibexa\Core\MaintenanceMode\RequestTypeResolver;
+use Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer;
+use Ibexa\Core\MaintenanceMode\Response\ResponseParameters;
+use Ibexa\Core\MaintenanceMode\Response\ResponseRendererInterface;
+use Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer;
+use Ibexa\Core\MVC\Symfony\SiteAccess;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\HttpKernel\KernelEvents;
+
+/**
+ * @covers \Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber
+ */
+final class MaintenanceModeSubscriberTest extends TestCase
+{
+    private const NOW = '2026-12-20 12:00:00';
+
+    /** @var array<string, mixed> */
+    private array $config;
+
+    private ?MaintenanceModeFlag $flag;
+
+    protected function setUp(): void
+    {
+        $this->flag = new MaintenanceModeFlag();
+        $this->config = [
+            'maintenance_mode.response_code' => 503,
+            'maintenance_mode.retry_after' => 3600,
+            'maintenance_mode.show_end_date' => false,
+            'maintenance_mode.template' => 'maintenance.twig',
+            'maintenance_mode.rest' => true,
+            'maintenance_mode.graphql' => true,
+            'maintenance_mode.excluded_paths' => ['^/health'],
+            'maintenance_mode.graphql_path_pattern' => '^/graphql',
+        ];
+    }
+
+    public function testSubscribesJustAfterSiteAccessMatchingAndAfterTheCacheHeaderListeners(): void
+    {
+        self::assertSame(
+            [
+                KernelEvents::REQUEST => [['onKernelRequest', 44]],
+                KernelEvents::RESPONSE => [['onKernelResponse', -200]],
+            ],
+            MaintenanceModeSubscriber::getSubscribedEvents()
+        );
+    }
+
+    /**
+     * @dataProvider provideChannels
+     *
+     * @param array<string, mixed> $attributes
+     * @param array<string, string> $server
+     */
+    public function testRespondsPerChannel(
+        string $uri,
+        array $attributes,
+        array $server,
+        string $expectedContentType,
+        string $expectedBodyPart
+    ): void {
+        $event = $this->handle($this->createRequest($uri, $attributes, $server));
+
+        $response = $event->getResponse();
+        self::assertNotNull($response);
+        self::assertSame(503, $response->getStatusCode());
+        self::assertSame('3600', $response->headers->get('Retry-After'));
+        self::assertStringContainsString($expectedContentType, (string)$response->headers->get('Content-Type'));
+        self::assertStringContainsString($expectedBodyPart, (string)$response->getContent());
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, array<string, string>, string, string}>
+     */
+    public function provideChannels(): iterable
+    {
+        yield 'web' => ['/products', [], [], 'text/html', 'web page for site'];
+        yield 'rest json by default' => [
+            '/api/ibexa/v2/content',
+            ['is_rest_request' => true],
+            ['HTTP_ACCEPT' => '*/*'],
+            'application/vnd.ibexa.api.ErrorMessage+json',
+            '"errorCode":503',
+        ];
+        yield 'rest xml' => [
+            '/api/ibexa/v2/content',
+            ['is_rest_request' => true],
+            ['HTTP_ACCEPT' => 'application/xml'],
+            'application/vnd.ibexa.api.ErrorMessage+xml',
+            '<errorCode>503</errorCode>',
+        ];
+        yield 'graphql' => ['/graphql', [], [], 'application/json', '"errors"'];
+    }
+
+    /**
+     * @dataProvider provideEndDateCases
+     */
+    public function testEndDateIsOnlyShownWhenConfigured(
+        ?DateTimeImmutable $until,
+        bool $showEndDate,
+        string $expectedRetryAfter,
+        bool $expectEndDateInBody
+    ): void {
+        $this->flag = new MaintenanceModeFlag([], null, $until);
+        $this->config['maintenance_mode.show_end_date'] = $showEndDate;
+
+        $response = $this->handle($this->createRequest('/products'))->getResponse();
+
+        self::assertNotNull($response);
+        self::assertSame($expectedRetryAfter, $response->headers->get('Retry-After'));
+        self::assertSame($expectEndDateInBody, strpos((string)$response->getContent(), '2026-12-20T12:30:00') !== false);
+    }
+
+    /**
+     * @return iterable<string, array{DateTimeImmutable|null, bool, string, bool}>
+     */
+    public function provideEndDateCases(): iterable
+    {
+        $until = new DateTimeImmutable('2026-12-20 12:30:00');
+
+        yield 'end date hidden' => [$until, false, '3600', false];
+        yield 'end date shown' => [$until, true, '1800', true];
+        yield 'no end date, hidden' => [null, false, '3600', false];
+        yield 'no end date, shown' => [null, true, '3600', false];
+    }
+
+    public function testUsesTheConfiguredResponseCode(): void
+    {
+        $this->config['maintenance_mode.response_code'] = 500;
+
+        $response = $this->handle($this->createRequest('/products'))->getResponse();
+
+        self::assertNotNull($response);
+        self::assertSame(500, $response->getStatusCode());
+    }
+
+    /**
+     * @dataProvider provideRequestsLeftAlone
+     *
+     * @param array<string, mixed> $attributes
+     * @param array<string, mixed> $configOverrides
+     */
+    public function testLeavesRequestAlone(
+        string $uri,
+        array $attributes = [],
+        array $configOverrides = [],
+        bool $maintenanceActive = true
+    ): void {
+        $this->config = array_merge($this->config, $configOverrides);
+        if (!$maintenanceActive) {
+            $this->flag = null;
+        }
+
+        self::assertNull($this->handle($this->createRequest($uri, $attributes))->getResponse());
+    }
+
+    /**
+     * @return iterable<string, array<mixed>>
+     */
+    public function provideRequestsLeftAlone(): iterable
+    {
+        yield 'maintenance not active' => ['/products', [], [], false];
+        yield 'profiler' => ['/_profiler/abc'];
+        yield 'web debug toolbar' => ['/_wdt/abc'];
+        yield 'excluded path' => ['/health/live'];
+        yield 'user context hash' => ['/_fos_user_context_hash'];
+        yield 'user context hash behind siteaccess prefix' => ['/site/_fos_user_context_hash', ['semanticPathinfo' => '/_fos_user_context_hash']];
+        yield 'invalidate token' => ['/_ibexa_http_invalidatetoken'];
+        yield 'invalidate token behind siteaccess prefix' => ['/site/_ibexa_http_invalidatetoken', ['semanticPathinfo' => '/_ibexa_http_invalidatetoken']];
+        yield 'rest disabled' => ['/api', ['is_rest_request' => true], ['maintenance_mode.rest' => false]];
+        yield 'graphql disabled' => ['/graphql', [], ['maintenance_mode.graphql' => false]];
+    }
+
+    /**
+     * @dataProvider provideLookalikePaths
+     */
+    public function testBuiltInExcludedPathsDoNotMatchLookalikes(string $uri): void
+    {
+        self::assertNotNull($this->handle($this->createRequest($uri))->getResponse());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public function provideLookalikePaths(): iterable
+    {
+        yield 'hash with suffix' => ['/_fos_user_context_hash/x'];
+        yield 'hash nested' => ['/news/_fos_user_context_hash'];
+        yield 'token with suffix' => ['/_ibexa_http_invalidatetoken2'];
+        yield 'token nested' => ['/news/_ibexa_http_invalidatetoken'];
+    }
+
+    public function testMaintenanceResponseIsNotStoredBySharedCaches(): void
+    {
+        $response = $this->respond($this->createRequest('/products'));
+
+        $cacheControl = (string)$response->headers->get('Cache-Control');
+        self::assertStringContainsString('no-store', $cacheControl);
+        self::assertStringNotContainsString('public', $cacheControl);
+        self::assertStringNotContainsString('s-maxage', $cacheControl);
+    }
+
+    /**
+     * @dataProvider provideResponsesLeftAlone
+     */
+    public function testResponseIsLeftAloneWhenThereIsNoMaintenanceResponse(
+        string $uri,
+        bool $maintenanceActive,
+        int $responseRequestType
+    ): void {
+        if (!$maintenanceActive) {
+            $this->flag = null;
+        }
+
+        self::assertSame(
+            'public, s-maxage=600',
+            $this->respond($this->createRequest($uri), $responseRequestType)->headers->get('Cache-Control')
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, bool, int}>
+     */
+    public function provideResponsesLeftAlone(): iterable
+    {
+        yield 'maintenance not active' => ['/products', false, HttpKernelInterface::MAIN_REQUEST];
+        yield 'excluded path' => ['/health/live', true, HttpKernelInterface::MAIN_REQUEST];
+        yield 'sub-request' => ['/products', true, HttpKernelInterface::SUB_REQUEST];
+    }
+
+    /**
+     * @dataProvider provideRestAndGraphQlRequests
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function testResponseOfRequestLetThroughByConfigurationIsLeftAlone(
+        string $uri,
+        array $attributes,
+        string $configKey
+    ): void {
+        $this->config[$configKey] = false;
+
+        self::assertSame(
+            'public, s-maxage=600',
+            $this->respond($this->createRequest($uri, $attributes))->headers->get('Cache-Control')
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, string}>
+     */
+    public function provideRestAndGraphQlRequests(): iterable
+    {
+        yield 'rest disabled' => ['/api', ['is_rest_request' => true], 'maintenance_mode.rest'];
+        yield 'graphql disabled' => ['/graphql', [], 'maintenance_mode.graphql'];
+    }
+
+    public function testIgnoresSubRequestsAndRequestsWithoutSiteAccess(): void
+    {
+        $subRequest = new RequestEvent($this->createStub(HttpKernelInterface::class), $this->createRequest('/products'), HttpKernelInterface::SUB_REQUEST);
+        $this->createSubscriber()->onKernelRequest($subRequest);
+        self::assertNull($subRequest->getResponse());
+
+        $noSiteAccess = new RequestEvent($this->createStub(HttpKernelInterface::class), Request::create('/products'), HttpKernelInterface::MAIN_REQUEST);
+        $this->createSubscriber()->onKernelRequest($noSiteAccess);
+        self::assertNull($noSiteAccess->getResponse());
+    }
+
+    /**
+     * Runs the request, then its response through the subscriber, after a cache header listener
+     * has made it cacheable: the maintenance response when there is one, else a page.
+     */
+    private function respond(
+        Request $request,
+        int $responseRequestType = HttpKernelInterface::MAIN_REQUEST
+    ): Response {
+        $subscriber = $this->createSubscriber();
+        $kernel = $this->createStub(HttpKernelInterface::class);
+        $requestEvent = new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST);
+        $subscriber->onKernelRequest($requestEvent);
+
+        $response = $requestEvent->getResponse() ?? new Response('page');
+        $response->headers->set('Cache-Control', 'public, s-maxage=600');
+        $event = new ResponseEvent($kernel, $request, $responseRequestType, $response);
+        $subscriber->onKernelResponse($event);
+
+        return $event->getResponse();
+    }
+
+    private function handle(Request $request): RequestEvent
+    {
+        $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
+        $this->createSubscriber()->onKernelRequest($event);
+
+        return $event;
+    }
+
+    /**
+     * @param array<string, mixed> $attributes
+     * @param array<string, string> $server
+     */
+    private function createRequest(
+        string $uri,
+        array $attributes = [],
+        array $server = []
+    ): Request {
+        $request = Request::create($uri, 'GET', [], [], [], $server);
+        $request->attributes->add($attributes);
+        $request->attributes->set('siteaccess', new SiteAccess('site'));
+
+        return $request;
+    }
+
+    private function createSubscriber(): MaintenanceModeSubscriber
+    {
+        $service = $this->createStub(MaintenanceModeServiceInterface::class);
+        $service->method('findActiveFlag')->willReturn($this->flag);
+
+        $configResolver = $this->createStub(ConfigResolverInterface::class);
+        $configResolver->method('getParameter')->willReturnCallback(
+            fn (string $name) => $this->config[$name]
+        );
+
+        $clock = $this->createStub(ClockInterface::class);
+        $clock->method('now')->willReturn(new DateTimeImmutable(self::NOW));
+
+        $webRenderer = $this->createStub(ResponseRendererInterface::class);
+        $webRenderer->method('render')->willReturnCallback(
+            static function (
+                Request $request,
+                ResponseParameters $parameters
+            ): Response {
+                return new Response(
+                    'web page for ' . $parameters->getSiteAccessName() . ' using ' . $parameters->getTemplate()
+                        . ($parameters->getUntil() !== null ? ' until ' . $parameters->getUntil()->format(DATE_ATOM) : ''),
+                    $parameters->getStatusCode(),
+                    ['Content-Type' => 'text/html']
+                );
+            }
+        );
+
+        return new MaintenanceModeSubscriber(
+            $service,
+            $configResolver,
+            new RequestTypeResolver(),
+            $clock,
+            [
+                RequestTypeResolver::TYPE_WEB => $webRenderer,
+                RequestTypeResolver::TYPE_REST => new RestResponseRenderer(),
+                RequestTypeResolver::TYPE_GRAPHQL => new GraphQlResponseRenderer(),
+            ]
+        );
+    }
+}
