@@ -18,6 +18,8 @@ services:
             $siteAccessNames: '%ibexa.site_access.list%'
             $siteAccessesByGroup: '%ibexa.site_access.groups%'
 
+    Ibexa\Core\MaintenanceMode\RequestTypeResolver: ~
+
     Ibexa\Core\MaintenanceMode\Storage\LockFileStorage:
         arguments:
             $path: '%ibexa.maintenance_mode.lock_file%'
@@ -46,3 +48,12 @@ services:
 
     Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface:
         alias: Ibexa\Core\MaintenanceMode\MaintenanceModeService
+
+    Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer:
+        arguments:
+            $twig: '@twig'
+            $logger: '@logger'
+
+    Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer: ~
+
+    Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer: ~
