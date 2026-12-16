@@ -36,6 +36,8 @@ use Symfony\Component\Yaml\Yaml;
 
 class IbexaCoreExtensionTest extends AbstractExtensionTestCase
 {
+    private const PROJECT_DIR = __DIR__ . '/../Resources';
+
     private $minimalConfig = [];
 
     private $siteaccessConfig = [];
@@ -974,7 +976,7 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
 
         $this->container->setParameter('database_charset', 'utf8mb4');
         $this->container->setParameter('database_collation', 'utf8mb4_general_ci');
-        $this->container->setParameter('kernel.project_dir', __DIR__ . '/../Resources');
+        $this->container->setParameter('kernel.project_dir', self::PROJECT_DIR);
         $this->load();
 
         $this->assertContainerBuilderHasParameter('dfs_database_url');
@@ -1047,7 +1049,7 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
         $this->container->setParameter('database_charset', 'utf8mb4');
         $this->container->setParameter('database_driver', 'pdo_mysql');
         $this->container->setParameter('database_collation', 'utf8mb4_general_ci');
-        $this->container->setParameter('kernel.project_dir', __DIR__ . '/../Resources');
+        $this->container->setParameter('kernel.project_dir', self::PROJECT_DIR);
 
         try {
             $this->load();
@@ -1079,7 +1081,7 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
             ],
             'elasticsearch' => [
                 [
-                    'scheme' => 'http',
+                    'scheme' => 'https',
                     'username' => 'elastic',
                     'password' => $password,
                     'host' => 'elasticsearch.internal',
@@ -1097,7 +1099,7 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
         $_SERVER['HTTPCACHE_PASSWORD'] = 'a+b/c';
         $this->container->setParameter('database_charset', 'utf8mb4');
         $this->container->setParameter('database_collation', 'utf8mb4_general_ci');
-        $this->container->setParameter('kernel.project_dir', __DIR__ . '/../Resources');
+        $this->container->setParameter('kernel.project_dir', self::PROJECT_DIR);
 
         try {
             $this->load();
@@ -1107,12 +1109,12 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
                 $this->getResolvedParameter('dfs_database_url')
             );
             self::assertSame(
-                'http://elastic:p%2B%kernel.environment%@elasticsearch.internal:9200',
+                'https://elastic:p%2B%kernel.environment%@elasticsearch.internal:9200',
                 $this->getResolvedParameter('elasticsearch_dsn')
             );
             self::assertSame('https://varnish:a%2Bb%2Fc@www.example.com', $this->getResolvedParameter('purge_server'));
             // Unlike the credentials, the path is set by the user, so parameter references in it are kept
-            self::assertSame(__DIR__ . '/../Resources/var/nfs%20share/unit', $this->getResolvedParameter('dfs_nfs_path'));
+            self::assertSame(self::PROJECT_DIR . '/var/nfs%20share/unit', $this->getResolvedParameter('dfs_nfs_path'));
         } finally {
             unset(
                 $_SERVER['PLATFORM_RELATIONSHIPS'],
