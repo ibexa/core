@@ -1,0 +1,151 @@
+<?php
+
+/**
+ * @copyright Copyright (C) Ibexa AS. All rights reserved.
+ * @license For full copyright and license information view LICENSE file distributed with this source code.
+ */
+declare(strict_types=1);
+
+namespace Ibexa\Tests\Core\MaintenanceMode\Controller;
+
+use Ibexa\Core\MaintenanceMode\BypassTokenManager;
+use Ibexa\Core\MaintenanceMode\Controller\BypassController;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/**
+ * @covers \Ibexa\Core\MaintenanceMode\Controller\BypassController
+ */
+final class BypassControllerTest extends TestCase
+{
+    private BypassTokenManager $tokenManager;
+
+    protected function setUp(): void
+    {
+        $this->tokenManager = new BypassTokenManager('app-secret');
+    }
+
+    public function testValidTokenSetsTheSignedCookie(): void
+    {
+        $hash = $this->tokenManager->hashToken('open-sesame');
+
+        $response = $this->createController(new MaintenanceModeFlag([], null, null, $hash))(
+            Request::create('https://example.com/_maintenance/open-sesame'),
+            'open-sesame'
+        );
+
+        $cookies = $response->headers->getCookies();
+        self::assertCount(1, $cookies);
+        // The shipped VCL only keeps eZSESSID* and ibexa-* cookies.
+        self::assertSame('ibexa-maintenance-bypass', $cookies[0]->getName());
+        self::assertTrue($this->tokenManager->isCookieValid($cookies[0]->getValue(), $hash));
+        self::assertTrue($cookies[0]->isHttpOnly());
+        self::assertTrue($cookies[0]->isSecure());
+        self::assertSame('https://example.com/', $response->getTargetUrl());
+        self::assertStringContainsString('no-store', (string)$response->headers->get('Cache-Control'));
+    }
+
+    /**
+     * @dataProvider provideRedirectCases
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function testRedirectKeepsTheSiteAccessPrefix(
+        string $uri,
+        array $attributes,
+        string $expectedTarget
+    ): void {
+        $hash = $this->tokenManager->hashToken('open-sesame');
+        $request = Request::create($uri, 'GET', [], [], [], ['SCRIPT_FILENAME' => '/var/www/public/index.php']);
+        $request->attributes->add($attributes);
+
+        $response = $this->createController(new MaintenanceModeFlag([], null, null, $hash))($request, 'open-sesame');
+
+        self::assertSame($expectedTarget, $response->getTargetUrl());
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, string}>
+     */
+    public function provideRedirectCases(): iterable
+    {
+        yield 'no prefix' => [
+            'https://example.com/_maintenance/open-sesame',
+            ['semanticPathinfo' => '/_maintenance/open-sesame'],
+            'https://example.com/',
+        ];
+        yield 'semantic path info not set' => [
+            'https://example.com/_maintenance/open-sesame',
+            [],
+            'https://example.com/',
+        ];
+        yield 'uri matched siteaccess prefix' => [
+            'https://example.com/site_de/_maintenance/open-sesame',
+            ['semanticPathinfo' => '/_maintenance/open-sesame'],
+            'https://example.com/site_de/',
+        ];
+        yield 'semantic path info is not a suffix' => [
+            'https://example.com/site_de/_maintenance/open-sesame',
+            ['semanticPathinfo' => '/other'],
+            'https://example.com/',
+        ];
+    }
+
+    public function testRedirectKeepsTheBaseUrl(): void
+    {
+        $hash = $this->tokenManager->hashToken('open-sesame');
+        $request = Request::create(
+            'https://example.com/subdir/index.php/site_de/_maintenance/open-sesame',
+            'GET',
+            [],
+            [],
+            [],
+            [
+                'SCRIPT_NAME' => '/subdir/index.php',
+                'SCRIPT_FILENAME' => '/var/www/subdir/index.php',
+                'PHP_SELF' => '/subdir/index.php',
+            ]
+        );
+        $request->attributes->set('semanticPathinfo', '/_maintenance/open-sesame');
+
+        $response = $this->createController(new MaintenanceModeFlag([], null, null, $hash))($request, 'open-sesame');
+
+        self::assertSame('/subdir/index.php', $request->getBaseUrl());
+        self::assertSame('https://example.com/subdir/index.php/site_de/', $response->getTargetUrl());
+    }
+
+    /**
+     * @dataProvider provideRejectedCases
+     */
+    public function testRejectsWrongTokenOrMissingSecret(
+        ?MaintenanceModeFlag $flag,
+        string $token
+    ): void {
+        $this->expectException(NotFoundHttpException::class);
+
+        $this->createController($flag)(Request::create('/_maintenance/' . $token), $token);
+    }
+
+    /**
+     * @return iterable<string, array{MaintenanceModeFlag|null, string}>
+     */
+    public function provideRejectedCases(): iterable
+    {
+        $hash = (new BypassTokenManager('app-secret'))->hashToken('open-sesame');
+
+        yield 'wrong token' => [new MaintenanceModeFlag([], null, null, $hash), 'guess'];
+        yield 'flag without secret' => [new MaintenanceModeFlag(), 'open-sesame'];
+        yield 'no flag at all' => [null, 'open-sesame'];
+    }
+
+    private function createController(?MaintenanceModeFlag $flag): BypassController
+    {
+        $service = $this->createStub(MaintenanceModeServiceInterface::class);
+        $service->method('findFlag')->willReturn($flag);
+
+        return new BypassController($service, $this->tokenManager);
+    }
+}

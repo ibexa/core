@@ -1,0 +1,103 @@
+parameters:
+    # JSON lock file, checked before the Setting service. An empty file (e.g. created with `touch`) puts all SiteAccesses in maintenance.
+    ibexa.maintenance_mode.lock_file: '%kernel.project_dir%/var/maintenance.lock'
+
+services:
+    _defaults:
+        autowire: false
+        autoconfigure: false
+        public: false
+
+    Ibexa\Core\MaintenanceMode\SystemClock: ~
+
+    Ibexa\Core\MaintenanceMode\ClockInterface:
+        alias: Ibexa\Core\MaintenanceMode\SystemClock
+
+    Ibexa\Core\MaintenanceMode\TargetResolver:
+        arguments:
+            $siteAccessNames: '%ibexa.site_access.list%'
+            $siteAccessesByGroup: '%ibexa.site_access.groups%'
+
+    Ibexa\Core\MaintenanceMode\BypassTokenManager:
+        arguments:
+            $secret: '%kernel.secret%'
+
+    Ibexa\Core\MaintenanceMode\RequestTypeResolver: ~
+
+    Ibexa\Core\MaintenanceMode\Storage\LockFileStorage:
+        arguments:
+            $path: '%ibexa.maintenance_mode.lock_file%'
+
+    Ibexa\Core\MaintenanceMode\Storage\SettingStorage:
+        arguments:
+            $settingService: '@Ibexa\Contracts\Core\Repository\SettingService'
+            $repository: '@ibexa.api.repository'
+            $cache: '@ibexa.cache_pool'
+
+    Ibexa\Core\MaintenanceMode\Storage\ChainStorage:
+        arguments:
+            $storages:
+                - '@Ibexa\Core\MaintenanceMode\Storage\LockFileStorage'
+                - '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
+            $logger: '@logger'
+
+    Ibexa\Core\MaintenanceMode\MaintenanceModeService:
+        arguments:
+            $readStorage: '@Ibexa\Core\MaintenanceMode\Storage\ChainStorage'
+            $fileStorage: '@Ibexa\Core\MaintenanceMode\Storage\LockFileStorage'
+            $settingStorage: '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
+            $targetResolver: '@Ibexa\Core\MaintenanceMode\TargetResolver'
+            $bypassTokenManager: '@Ibexa\Core\MaintenanceMode\BypassTokenManager'
+            $clock: '@Ibexa\Core\MaintenanceMode\ClockInterface'
+            $eventDispatcher: '@event_dispatcher'
+
+    Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface:
+        alias: Ibexa\Core\MaintenanceMode\MaintenanceModeService
+
+    Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer:
+        arguments:
+            $twig: '@twig'
+            $logger: '@logger'
+
+    Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer: ~
+
+    Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer: ~
+
+    Ibexa\Core\MaintenanceMode\Controller\BypassController:
+        arguments:
+            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
+            $bypassTokenManager: '@Ibexa\Core\MaintenanceMode\BypassTokenManager'
+        tags:
+            - controller.service_arguments
+
+    Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber:
+        arguments:
+            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
+            $configResolver: '@ibexa.config.resolver'
+            $requestTypeResolver: '@Ibexa\Core\MaintenanceMode\RequestTypeResolver'
+            $bypassTokenManager: '@Ibexa\Core\MaintenanceMode\BypassTokenManager'
+            $clock: '@Ibexa\Core\MaintenanceMode\ClockInterface'
+            $renderers:
+                web: '@Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer'
+                rest: '@Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer'
+                graphql: '@Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer'
+        tags:
+            - kernel.event_subscriber
+
+    Ibexa\Bundle\Core\Command\MaintenanceModeEnableCommand:
+        arguments:
+            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
+        tags:
+            - { name: console.command }
+
+    Ibexa\Bundle\Core\Command\MaintenanceModeDisableCommand:
+        arguments:
+            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
+        tags:
+            - { name: console.command }
+
+    Ibexa\Bundle\Core\Command\MaintenanceModeStatusCommand:
+        arguments:
+            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
+        tags:
+            - { name: console.command }

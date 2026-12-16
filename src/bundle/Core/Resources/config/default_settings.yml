@@ -139,6 +139,16 @@ parameters:
     ibexa.site_access.config.default.content.field_groups.list: ['content', 'metadata']
     ibexa.site_access.config.default.content.field_groups.default: 'content'
 
+    # Maintenance mode (switched on and off at runtime with the ibexa:maintenance-mode:* commands)
+    ibexa.site_access.config.default.maintenance_mode.allowed_ips: []       # IPs and CIDR ranges that bypass maintenance mode
+    ibexa.site_access.config.default.maintenance_mode.response_code: 503
+    ibexa.site_access.config.default.maintenance_mode.retry_after: 3600     # Seconds, used when maintenance has no end date
+    ibexa.site_access.config.default.maintenance_mode.template: '@@IbexaCore/maintenance/maintenance.html.twig'
+    ibexa.site_access.config.default.maintenance_mode.rest: true
+    ibexa.site_access.config.default.maintenance_mode.graphql: true
+    ibexa.site_access.config.default.maintenance_mode.excluded_paths: []    # Regular expressions of paths that are never in maintenance
+    ibexa.site_access.config.default.maintenance_mode.graphql_path_pattern: '^/graphql'
+
     # URL Wilcards
     ibexa.site_access.config.default.url_wildcards.enabled: '%ibexa.url_wildcards.enabled%'
 

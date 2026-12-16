@@ -1,0 +1,216 @@
+<?php
+
+/**
+ * @copyright Copyright (C) Ibexa AS. All rights reserved.
+ * @license For full copyright and license information view LICENSE file distributed with this source code.
+ */
+declare(strict_types=1);
+
+namespace Ibexa\Tests\Integration\Core\MaintenanceMode;
+
+use DateTimeImmutable;
+use Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber;
+use Ibexa\Contracts\Test\Core\IbexaKernelTestCase;
+use Ibexa\Core\MaintenanceMode\BypassTokenManager;
+use Ibexa\Core\MVC\Symfony\SiteAccess;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
+
+/**
+ * Runs the maintenance mode subscriber from the booted test kernel, with its real collaborators
+ * (service, storages, renderers, configuration) and a lock file in the temp directory.
+ *
+ * @covers \Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber
+ */
+final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
+{
+    private const TOKEN = 'open-sesame';
+
+    private string $lockFile;
+
+    protected function setUp(): void
+    {
+        $this->getIbexaTestCore();
+
+        $lockFile = self::getContainer()->getParameter('ibexa.maintenance_mode.lock_file');
+        self::assertIsString($lockFile);
+        $this->lockFile = $lockFile;
+        $this->removeLockFile();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeLockFile();
+
+        parent::tearDown();
+    }
+
+    /**
+     * @dataProvider provideRequestTypes
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function testActiveMaintenanceAnswersWithServiceUnavailable(
+        string $uri,
+        array $attributes
+    ): void {
+        $this->writeLockFile(['targets' => '*']);
+
+        $response = $this->handle($this->createRequest($uri, $attributes));
+
+        self::assertNotNull($response);
+        self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+        self::assertSame('3600', $response->headers->get('Retry-After'));
+        self::assertStringContainsString('no-store', (string)$response->headers->get('Cache-Control'));
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>}>
+     */
+    public function provideRequestTypes(): iterable
+    {
+        yield 'web' => ['/products', []];
+        yield 'rest' => ['/api/ibexa/v2/content/objects/1', ['is_rest_request' => true]];
+        yield 'graphql' => ['/graphql', []];
+    }
+
+    public function testRetryAfterFollowsTheEndDate(): void
+    {
+        $until = (new DateTimeImmutable('+2 hours'))->format(DATE_ATOM);
+        $this->writeLockFile(['targets' => '*', 'until' => $until]);
+
+        $response = $this->handle($this->createRequest('/products'));
+
+        self::assertNotNull($response);
+        $retryAfter = (int)$response->headers->get('Retry-After');
+        self::assertGreaterThan(7000, $retryAfter);
+        self::assertLessThanOrEqual(7200, $retryAfter);
+    }
+
+    public function testValidBypassHeaderLetsTheRequestThrough(): void
+    {
+        $this->writeLockFile(['targets' => '*', 'secret_hash' => $this->hashToken()]);
+        $request = $this->createRequest('/products');
+        $request->headers->set(BypassTokenManager::HEADER_NAME, self::TOKEN);
+
+        self::assertNull($this->handle($request));
+    }
+
+    public function testBypassedResponseIsNotStoredBySharedCaches(): void
+    {
+        $this->writeLockFile(['targets' => '*', 'secret_hash' => $this->hashToken()]);
+        $request = $this->createRequest('/products');
+        $request->headers->set(BypassTokenManager::HEADER_NAME, self::TOKEN);
+
+        $subscriber = $this->getIbexaTestCore()->getServiceByClassName(MaintenanceModeSubscriber::class);
+        $subscriber->onKernelRequest(new RequestEvent(self::$kernel, $request, HttpKernelInterface::MAIN_REQUEST));
+        $event = new ResponseEvent(
+            self::$kernel,
+            $request,
+            HttpKernelInterface::MAIN_REQUEST,
+            new Response('page', Response::HTTP_OK, ['Cache-Control' => 'public, s-maxage=600'])
+        );
+        $subscriber->onKernelResponse($event);
+
+        self::assertSame('no-store', $event->getResponse()->headers->get('Cache-Control'));
+    }
+
+    public function testInvalidBypassHeaderDoesNotLetTheRequestThrough(): void
+    {
+        $this->writeLockFile(['targets' => '*', 'secret_hash' => $this->hashToken()]);
+        $request = $this->createRequest('/products');
+        $request->headers->set(BypassTokenManager::HEADER_NAME, 'guess');
+
+        self::assertNotNull($this->handle($request));
+    }
+
+    public function testValidBypassCookieLetsTheRequestThrough(): void
+    {
+        $hash = $this->hashToken();
+        $this->writeLockFile(['targets' => '*', 'secret_hash' => $hash]);
+        $request = $this->createRequest('/products');
+        $request->cookies->set(BypassTokenManager::COOKIE_NAME, $this->getTokenManager()->createCookieValue($hash));
+
+        self::assertNull($this->handle($request));
+    }
+
+    public function testExcludedPathIsNeverInMaintenance(): void
+    {
+        $this->writeLockFile(['targets' => '*']);
+
+        self::assertNull($this->handle($this->createRequest('/_maintenance/' . self::TOKEN)));
+    }
+
+    public function testExpiredMaintenanceDoesNotAnswer(): void
+    {
+        $this->writeLockFile(['targets' => '*', 'until' => (new DateTimeImmutable('-1 hour'))->format(DATE_ATOM)]);
+
+        self::assertNull($this->handle($this->createRequest('/products')));
+    }
+
+    public function testOtherSiteAccessIsNotAffected(): void
+    {
+        $this->writeLockFile(['targets' => ['admin']]);
+
+        self::assertNull($this->handle($this->createRequest('/products')));
+    }
+
+    public function testBrokenStorageFailsOpen(): void
+    {
+        file_put_contents($this->lockFile, '{not json');
+
+        self::assertNull($this->handle($this->createRequest('/products')));
+    }
+
+    /**
+     * @param array<string, mixed> $attributes
+     */
+    private function createRequest(
+        string $uri,
+        array $attributes = []
+    ): Request {
+        $request = Request::create($uri);
+        $request->attributes->add($attributes);
+        $request->attributes->set('siteaccess', new SiteAccess('default'));
+
+        return $request;
+    }
+
+    private function handle(Request $request): ?Response
+    {
+        $subscriber = $this->getIbexaTestCore()->getServiceByClassName(MaintenanceModeSubscriber::class);
+        $event = new RequestEvent(self::$kernel, $request, HttpKernelInterface::MAIN_REQUEST);
+
+        $subscriber->onKernelRequest($event);
+
+        return $event->getResponse();
+    }
+
+    /**
+     * @param array<string, mixed> $contents
+     */
+    private function writeLockFile(array $contents): void
+    {
+        file_put_contents($this->lockFile, json_encode($contents, JSON_THROW_ON_ERROR));
+    }
+
+    private function removeLockFile(): void
+    {
+        if (is_file($this->lockFile)) {
+            unlink($this->lockFile);
+        }
+    }
+
+    private function getTokenManager(): BypassTokenManager
+    {
+        return $this->getIbexaTestCore()->getServiceByClassName(BypassTokenManager::class);
+    }
+
+    private function hashToken(): string
+    {
+        return $this->getTokenManager()->hashToken(self::TOKEN);
+    }
+}

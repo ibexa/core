@@ -10,6 +10,7 @@ namespace Ibexa\Tests\Integration\Core;
 
 use DAMA\DoctrineTestBundle\DAMADoctrineTestBundle;
 use Doctrine\Bundle\MigrationsBundle\DoctrineMigrationsBundle;
+use Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber;
 use Ibexa\Bundle\DoctrineMigrations\IbexaDoctrineMigrationsBundle;
 use Ibexa\Bundle\Test\Core\IbexaTestCoreBundle;
 use Ibexa\Contracts\Core\Persistence\Handler;
@@ -18,6 +19,7 @@ use Ibexa\Contracts\Core\Repository\TrashService;
 use Ibexa\Contracts\Core\Test\IbexaTestKernel;
 use Ibexa\Contracts\Core\Test\Persistence\Fixture\YamlFixture;
 use Ibexa\Contracts\Test\Core\IbexaTestKernel as BaseIbexaTestKernel;
+use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
@@ -39,6 +41,11 @@ final class TestKernel extends BaseIbexaTestKernel
     {
         $loader->load(static function (ContainerBuilder $container): void {
             $container->setParameter('ibexa.kernel.root_dir', dirname(__DIR__, 3));
+            // Keeps the maintenance mode integration tests away from the project's var/ directory.
+            $container->setParameter(
+                'ibexa.maintenance_mode.lock_file',
+                sys_get_temp_dir() . '/ibexa-core-integration-maintenance.lock'
+            );
         });
 
         parent::registerContainerConfiguration($loader);
@@ -61,6 +68,8 @@ final class TestKernel extends BaseIbexaTestKernel
         yield TrashService::class;
         yield BookmarkService::class;
         yield Handler::class;
+        yield BypassTokenManager::class;
+        yield MaintenanceModeSubscriber::class;
     }
 
     public function getFixtures(): iterable

@@ -1,0 +1,126 @@
+<?php
+
+/**
+ * @copyright Copyright (C) Ibexa AS. All rights reserved.
+ * @license For full copyright and license information view LICENSE file distributed with this source code.
+ */
+declare(strict_types=1);
+
+namespace Ibexa\Tests\Bundle\Core\DependencyInjection\Configuration\Parser;
+
+use Ibexa\Bundle\Core\DependencyInjection\Configuration\Parser\MaintenanceMode as MaintenanceModeConfigParser;
+use Ibexa\Bundle\Core\DependencyInjection\IbexaCoreExtension;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
+use Symfony\Component\Yaml\Yaml;
+
+/**
+ * @covers \Ibexa\Bundle\Core\DependencyInjection\Configuration\Parser\MaintenanceMode
+ */
+final class MaintenanceModeTest extends AbstractParserTestCase
+{
+    protected function getContainerExtensions(): array
+    {
+        return [
+            new IbexaCoreExtension([new MaintenanceModeConfigParser()]),
+        ];
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    protected function getMinimalConfiguration(): array
+    {
+        $input = file_get_contents(__DIR__ . '/../../Fixtures/ezpublish_minimal.yml');
+
+        if ($input === false) {
+            self::fail('Failed to load ezpublish_minimal.yml');
+        }
+
+        return Yaml::parse($input);
+    }
+
+    public function testDefaultSettings(): void
+    {
+        $this->load();
+
+        $this->assertConfigResolverParameterValue('maintenance_mode.allowed_ips', [], 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 503, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 3600, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue(
+            'maintenance_mode.template',
+            '@IbexaCore/maintenance/maintenance.html.twig',
+            'ibexa_demo_site'
+        );
+        $this->assertConfigResolverParameterValue('maintenance_mode.rest', true, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.graphql', true, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.excluded_paths', [], 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.graphql_path_pattern', '^/graphql', 'ibexa_demo_site');
+    }
+
+    public function testSettingsAreMappedPerSiteAccess(): void
+    {
+        $this->load([
+            'system' => [
+                'ibexa_demo_site' => [
+                    'maintenance_mode' => [
+                        'allowed_ips' => ['203.0.113.0/24', '198.51.100.7'],
+                        'response_code' => 502,
+                        'retry_after' => 120,
+                        'template' => 'maintenance/custom.html.twig',
+                        'rest' => false,
+                        'graphql' => false,
+                        'excluded_paths' => ['^/health'],
+                        'graphql_path_pattern' => '^/gql',
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertConfigResolverParameterValue('maintenance_mode.allowed_ips', ['203.0.113.0/24', '198.51.100.7'], 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 502, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 120, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.template', 'maintenance/custom.html.twig', 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.rest', false, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.graphql', false, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.excluded_paths', ['^/health'], 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.graphql_path_pattern', '^/gql', 'ibexa_demo_site');
+    }
+
+    /**
+     * @dataProvider provideInvalidPatterns
+     *
+     * @param array<string, mixed> $settings
+     */
+    public function testInvalidPatternIsRejected(
+        array $settings,
+        string $pattern
+    ): void {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage($pattern);
+
+        $this->load(['system' => ['ibexa_demo_site' => ['maintenance_mode' => $settings]]]);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public function provideInvalidPatterns(): iterable
+    {
+        yield 'excluded path' => [['excluded_paths' => ['^/health', '(unclosed']], '(unclosed'];
+        yield 'graphql path pattern' => [['graphql_path_pattern' => '[a-'], '[a-'];
+    }
+
+    public function testUnsetKeysKeepTheirDefaults(): void
+    {
+        $this->load([
+            'system' => [
+                'ibexa_demo_site' => [
+                    'maintenance_mode' => ['retry_after' => 30],
+                ],
+            ],
+        ]);
+
+        $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 30, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 503, 'ibexa_demo_site');
+    }
+}

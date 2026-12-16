@@ -1,0 +1,132 @@
+<?php
+
+/**
+ * @copyright Copyright (C) Ibexa AS. All rights reserved.
+ * @license For full copyright and license information view LICENSE file distributed with this source code.
+ */
+declare(strict_types=1);
+
+namespace Ibexa\Bundle\Core\DependencyInjection\Configuration\Parser;
+
+use Ibexa\Bundle\Core\DependencyInjection\Configuration\AbstractParser;
+use Ibexa\Bundle\Core\DependencyInjection\Configuration\SiteAccessAware\ContextualizerInterface;
+use Ibexa\Core\MaintenanceMode\PathHelper;
+use Symfony\Component\Config\Definition\Builder\NodeBuilder;
+
+/**
+ * Configuration parser for maintenance mode. Whether maintenance mode is on is never configured here,
+ * it is switched at runtime with the `ibexa:maintenance-mode:*` commands.
+ *
+ * Example configuration:
+ * ```yaml
+ * ibexa:
+ *   system:
+ *      default: # configuration per siteaccess or siteaccess group
+ *          maintenance_mode:
+ *              allowed_ips: ['203.0.113.0/24']
+ *              response_code: 503
+ *              retry_after: 3600
+ *              template: '@IbexaCore/maintenance/maintenance.html.twig'
+ *              rest: true
+ *              graphql: true
+ *              excluded_paths: ['^/health']
+ *              graphql_path_pattern: '^/graphql'
+ * ```
+ *
+ * Defaults are defined in default_settings.yml.
+ */
+final class MaintenanceMode extends AbstractParser
+{
+    private const KEYS = [
+        'allowed_ips',
+        'response_code',
+        'retry_after',
+        'template',
+        'rest',
+        'graphql',
+        'excluded_paths',
+        'graphql_path_pattern',
+    ];
+
+    public function addSemanticConfig(NodeBuilder $nodeBuilder): void
+    {
+        $nodeBuilder
+            ->arrayNode('maintenance_mode')
+                ->info('Maintenance mode settings. Switch it on and off with the ibexa:maintenance-mode:* commands.')
+                ->children()
+                    ->arrayNode('allowed_ips')
+                        ->info('IP addresses or CIDR ranges that are never shown the maintenance response.')
+                        ->example(['203.0.113.10', '198.51.100.0/24'])
+                        ->scalarPrototype()->end()
+                    ->end()
+                    ->integerNode('response_code')
+                        ->info('HTTP status code of the maintenance response.')
+                        ->min(400)
+                        ->max(599)
+                    ->end()
+                    ->integerNode('retry_after')
+                        ->info('Default Retry-After value in seconds, used when the maintenance has no end date.')
+                        ->min(0)
+                    ->end()
+                    ->scalarNode('template')
+                        ->info('Twig template of the web maintenance page.')
+                    ->end()
+                    ->booleanNode('rest')
+                        ->info('Whether REST requests get the maintenance response.')
+                    ->end()
+                    ->booleanNode('graphql')
+                        ->info('Whether GraphQL requests get the maintenance response.')
+                    ->end()
+                    ->arrayNode('excluded_paths')
+                        ->info('Regular expressions (without delimiters) of paths that are never in maintenance.')
+                        ->example(['^/health', '^/api/ibexa/v2/user/sessions'])
+                        ->scalarPrototype()
+                            ->validate()
+                                ->ifTrue(static fn ($pattern): bool => !self::isValidPattern((string)$pattern))
+                                ->thenInvalid('Invalid regular expression in maintenance_mode.excluded_paths: %s.')
+                            ->end()
+                        ->end()
+                    ->end()
+                    ->scalarNode('graphql_path_pattern')
+                        ->info('Regular expression (without delimiters) of the paths handled as GraphQL requests.')
+                        ->validate()
+                            ->ifTrue(static fn ($pattern): bool => !self::isValidPattern((string)$pattern))
+                            ->thenInvalid('Invalid regular expression in maintenance_mode.graphql_path_pattern: %s.')
+                        ->end()
+                    ->end()
+                ->end()
+            ->end();
+    }
+
+    /**
+     * Same delimiter wrapping as {@see PathHelper::matches()}.
+     */
+    private static function isValidPattern(string $pattern): bool
+    {
+        // The warning of an invalid pattern is expected here, the result is reported as a configuration error.
+        return @preg_match("\x01" . $pattern . "\x01", '') !== false;
+    }
+
+    /**
+     * @param array<string, mixed> $scopeSettings
+     */
+    public function mapConfig(
+        array &$scopeSettings,
+        $currentScope,
+        ContextualizerInterface $contextualizer
+    ): void {
+        if (empty($scopeSettings['maintenance_mode'])) {
+            return;
+        }
+
+        foreach (self::KEYS as $key) {
+            if (isset($scopeSettings['maintenance_mode'][$key])) {
+                $contextualizer->setContextualParameter(
+                    'maintenance_mode.' . $key,
+                    $currentScope,
+                    $scopeSettings['maintenance_mode'][$key]
+                );
+            }
+        }
+    }
+}
