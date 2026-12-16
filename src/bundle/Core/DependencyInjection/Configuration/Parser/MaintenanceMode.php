@@ -23,6 +23,7 @@ use Symfony\Component\Config\Definition\Builder\NodeBuilder;
  *   system:
  *      default: # configuration per siteaccess or siteaccess group
  *          maintenance_mode:
+ *              allowed_ips: ['203.0.113.0/24']
  *              response_code: 503
  *              retry_after: 3600
  *              show_end_date: false
@@ -38,6 +39,7 @@ use Symfony\Component\Config\Definition\Builder\NodeBuilder;
 final class MaintenanceMode extends AbstractParser
 {
     private const KEYS = [
+        'allowed_ips',
         'response_code',
         'retry_after',
         'show_end_date',
@@ -54,6 +56,11 @@ final class MaintenanceMode extends AbstractParser
             ->arrayNode('maintenance_mode')
                 ->info('Maintenance mode settings.')
                 ->children()
+                    ->arrayNode('allowed_ips')
+                        ->info('IP addresses or CIDR ranges that are never shown the maintenance response.')
+                        ->example(['203.0.113.10', '198.51.100.0/24'])
+                        ->scalarPrototype()->end()
+                    ->end()
                     ->integerNode('response_code')
                         ->info('HTTP status code of the maintenance response.')
                         ->min(400)

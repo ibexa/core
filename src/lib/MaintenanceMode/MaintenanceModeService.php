@@ -21,6 +21,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final class MaintenanceModeService implements MaintenanceModeServiceInterface
 {
+    public const MIN_SECRET_LENGTH = 16;
+
     private ReadableStorageInterface $readStorage;
 
     private StorageInterface $fileStorage;
@@ -28,6 +30,8 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
     private StorageInterface $settingStorage;
 
     private TargetResolver $targetResolver;
+
+    private BypassTokenManager $bypassTokenManager;
 
     private ClockInterface $clock;
 
@@ -38,6 +42,7 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         StorageInterface $fileStorage,
         StorageInterface $settingStorage,
         TargetResolver $targetResolver,
+        BypassTokenManager $bypassTokenManager,
         ClockInterface $clock,
         EventDispatcherInterface $eventDispatcher
     ) {
@@ -45,6 +50,7 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         $this->fileStorage = $fileStorage;
         $this->settingStorage = $settingStorage;
         $this->targetResolver = $targetResolver;
+        $this->bypassTokenManager = $bypassTokenManager;
         $this->clock = $clock;
         $this->eventDispatcher = $eventDispatcher;
     }
@@ -72,11 +78,18 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
             );
         }
 
+        $secret = $options->getSecret();
+        if ($secret !== null && strlen($secret) < self::MIN_SECRET_LENGTH) {
+            throw new InvalidArgumentException(
+                sprintf('The bypass secret must be at least %d characters long.', self::MIN_SECRET_LENGTH)
+            );
+        }
+
         $flag = new MaintenanceModeFlag(
             $options->getTargets(),
             $from,
             $until,
-            null,
+            $secret !== null ? $this->bypassTokenManager->hashToken($secret) : null,
             $options->useLockFile() ? MaintenanceModeFlag::SOURCE_FILE : MaintenanceModeFlag::SOURCE_SETTING
         );
 
