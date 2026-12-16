@@ -98,9 +98,9 @@ class PreviewController
         ?string $siteAccessName = null,
         ?int $locationId = null
     ): Response {
-        $this->previewHelper->setPreviewActive(true);
-
         try {
+            $this->previewHelper->setPreviewActive(true);
+
             try {
                 $content = $this->contentService->loadContent($contentId, [$language], $versionNo);
                 $location = $locationId !== null
