@@ -24,6 +24,8 @@ final class MaintenanceModeOptions
 
     private ?DateTimeImmutable $until;
 
+    private ?string $secret;
+
     private bool $useLockFile;
 
     private bool $purge;
@@ -35,12 +37,14 @@ final class MaintenanceModeOptions
         array $targets = [],
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $until = null,
+        ?string $secret = null,
         bool $useLockFile = false,
         bool $purge = false
     ) {
         $this->targets = $targets;
         $this->from = $from;
         $this->until = $until;
+        $this->secret = $secret;
         $this->useLockFile = $useLockFile;
         $this->purge = $purge;
     }
@@ -61,6 +65,11 @@ final class MaintenanceModeOptions
     public function getUntil(): ?DateTimeImmutable
     {
         return $this->until;
+    }
+
+    public function getSecret(): ?string
+    {
+        return $this->secret;
     }
 
     public function useLockFile(): bool

@@ -10,7 +10,9 @@ namespace Ibexa\Bundle\Core\EventSubscriber;
 
 use DateTimeImmutable;
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
+use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\ClockInterface;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MaintenanceMode\PathHelper;
 use Ibexa\Core\MaintenanceMode\RequestTypeResolver;
@@ -18,6 +20,8 @@ use Ibexa\Core\MaintenanceMode\Response\ResponseParameters;
 use Ibexa\Core\MaintenanceMode\Response\ResponseRendererInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpFoundation\IpUtils;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -45,6 +49,7 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
      */
     private const BUILT_IN_EXCLUDED_PATHS = [
         '^/_(profiler|wdt)',
+        '^/_maintenance/',
         '^/_fos_user_context_hash$',
         '^/_ibexa_http_invalidatetoken$',
     ];
@@ -54,6 +59,8 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
     private ConfigResolverInterface $configResolver;
 
     private RequestTypeResolver $requestTypeResolver;
+
+    private BypassTokenManager $bypassTokenManager;
 
     private ClockInterface $clock;
 
@@ -67,12 +74,14 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         MaintenanceModeServiceInterface $maintenanceModeService,
         ConfigResolverInterface $configResolver,
         RequestTypeResolver $requestTypeResolver,
+        BypassTokenManager $bypassTokenManager,
         ClockInterface $clock,
         array $renderers
     ) {
         $this->maintenanceModeService = $maintenanceModeService;
         $this->configResolver = $configResolver;
         $this->requestTypeResolver = $requestTypeResolver;
+        $this->bypassTokenManager = $bypassTokenManager;
         $this->clock = $clock;
         $this->renderers = $renderers;
     }
@@ -110,6 +119,12 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
             return;
         }
 
+        if ($this->isBypassed($request, $flag, $this->getParameter('allowed_ips', $scope))) {
+            $request->attributes->set(self::NO_STORE_ATTRIBUTE, true);
+
+            return;
+        }
+
         $type = $this->requestTypeResolver->resolve($request, (string)$this->getParameter('graphql_path_pattern', $scope));
         if (($type === RequestTypeResolver::TYPE_REST && !$this->getParameter('rest', $scope))
             || ($type === RequestTypeResolver::TYPE_GRAPHQL && !$this->getParameter('graphql', $scope))
@@ -136,7 +151,7 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * Keeps a shared cache from storing the maintenance response.
+     * Keeps a shared cache from storing the maintenance response, or a page that was only served because of the bypass.
      */
     public function onKernelResponse(ResponseEvent $event): void
     {
@@ -145,6 +160,34 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         }
 
         $event->getResponse()->headers->set('Cache-Control', 'no-store');
+    }
+
+    /**
+     * @param string[] $allowedIps
+     */
+    private function isBypassed(
+        Request $request,
+        MaintenanceModeFlag $flag,
+        array $allowedIps
+    ): bool {
+        $clientIp = $request->getClientIp();
+        if ($clientIp !== null && $allowedIps !== [] && IpUtils::checkIp($clientIp, $allowedIps)) {
+            return true;
+        }
+
+        $hash = $flag->getSecretHash();
+        if ($hash === null) {
+            return false;
+        }
+
+        $token = $request->headers->get(BypassTokenManager::HEADER_NAME);
+        if (is_string($token) && $this->bypassTokenManager->isTokenValid($token, $hash)) {
+            return true;
+        }
+
+        $cookie = $request->cookies->get(BypassTokenManager::COOKIE_NAME);
+
+        return is_string($cookie) && $this->bypassTokenManager->isCookieValid($cookie, $hash);
     }
 
     private function getRetryAfter(

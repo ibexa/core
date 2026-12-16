@@ -33,6 +33,12 @@ ibexa.content.preview.default:
 ibexa.user_hash:
     path: /_fos_user_context_hash
 
+ibexa.maintenance_mode.bypass:
+    path: /_maintenance/{token}
+    defaults:
+        _controller: Ibexa\Core\MaintenanceMode\Controller\BypassController
+    methods: [GET]
+
 ibexa.content.download:
     path: /content/download/{contentId}/{fieldIdentifier}/{filename}
     defaults: { _controller: Ibexa\Core\MVC\Symfony\Controller\Content\DownloadController:downloadBinaryFileAction }

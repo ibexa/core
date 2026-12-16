@@ -11,6 +11,7 @@ namespace Ibexa\Tests\Core\MaintenanceMode;
 use DateTimeImmutable;
 use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeDisabledEvent;
 use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeEnabledEvent;
+use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\ClockInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
@@ -113,11 +114,12 @@ final class MaintenanceModeServiceTest extends TestCase
         );
 
         $until = new DateTimeImmutable('2026-12-20 14:00:00');
-        $this->createService()->enable(new MaintenanceModeOptions(['admin'], null, $until, false, true));
+        $this->createService()->enable(new MaintenanceModeOptions(['admin'], null, $until, 'open-sesame-please', false, true));
 
         self::assertNotNull($written);
         self::assertSame(['admin'], $written->getTargets());
         self::assertEquals($until, $written->getUntil());
+        self::assertTrue((new BypassTokenManager('secret'))->isTokenValid('open-sesame-please', $written->getSecretHash()));
         self::assertSame(MaintenanceModeFlag::SOURCE_SETTING, $written->getSource());
 
         self::assertCount(1, $this->dispatchedEvents);
@@ -134,7 +136,23 @@ final class MaintenanceModeServiceTest extends TestCase
         $this->settingStorage = $this->createMock(StorageInterface::class);
         $this->settingStorage->expects(self::never())->method('write');
 
-        $this->createService()->enable(new MaintenanceModeOptions([], null, null, true));
+        $this->createService()->enable(new MaintenanceModeOptions([], null, null, null, true));
+    }
+
+    public function testEnableWithoutSecretStoresNoHash(): void
+    {
+        $written = null;
+        $this->settingStorage = $this->createStub(StorageInterface::class);
+        $this->settingStorage->method('write')->willReturnCallback(
+            static function (MaintenanceModeFlag $flag) use (&$written): void {
+                $written = $flag;
+            }
+        );
+
+        $this->createService()->enable(new MaintenanceModeOptions());
+
+        self::assertNotNull($written);
+        self::assertNull($written->getSecretHash());
     }
 
     /**
@@ -165,15 +183,29 @@ final class MaintenanceModeServiceTest extends TestCase
         ];
         yield 'until in the past' => [new MaintenanceModeOptions([], null, new DateTimeImmutable('2026-12-19')), 'in the future'];
         yield 'purge with future from' => [
-            new MaintenanceModeOptions([], new DateTimeImmutable('2026-12-21'), null, false, true),
+            new MaintenanceModeOptions([], new DateTimeImmutable('2026-12-21'), null, null, false, true),
             'cannot be combined',
         ];
+        yield 'secret too short' => [
+            new MaintenanceModeOptions([], null, null, str_repeat('a', MaintenanceModeService::MIN_SECRET_LENGTH - 1)),
+            'at least 16 characters',
+        ];
+        yield 'empty secret' => [new MaintenanceModeOptions([], null, null, ''), 'at least 16 characters'];
+    }
+
+    public function testEnableAcceptsASecretOfTheMinimumLength(): void
+    {
+        $this->createService()->enable(
+            new MaintenanceModeOptions([], null, null, str_repeat('a', MaintenanceModeService::MIN_SECRET_LENGTH))
+        );
+
+        self::assertCount(1, $this->dispatchedEvents);
     }
 
     public function testEnablePurgeWithPastFromIsAllowed(): void
     {
         $this->createService()->enable(
-            new MaintenanceModeOptions([], new DateTimeImmutable('2026-12-19'), null, false, true)
+            new MaintenanceModeOptions([], new DateTimeImmutable('2026-12-19'), null, null, false, true)
         );
 
         self::assertCount(1, $this->dispatchedEvents);
@@ -286,6 +318,7 @@ final class MaintenanceModeServiceTest extends TestCase
                 ['site', 'site_fr', 'admin'],
                 ['site_group' => ['site', 'site_fr'], 'admin_group' => ['admin']]
             ),
+            new BypassTokenManager('secret'),
             $clock,
             $dispatcher
         );
