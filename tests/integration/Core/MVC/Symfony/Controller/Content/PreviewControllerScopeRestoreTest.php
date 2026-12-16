@@ -78,13 +78,15 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
         $kernel->expects(self::once())->method('handle')->willThrowException($subRequestError);
 
         $this->handleRequest(self::FIRST);
+        // debug mode rethrows the error, the state it leaves behind is asserted either way
+        $rethrown = false;
         try {
             $this->preview($kernel, true, $debugMode);
         } catch (BadStateException $e) {
-            // debug mode rethrows the error, what matters is the state it leaves behind
-            self::assertTrue($debugMode);
+            $rethrown = true;
         }
 
+        self::assertSame($debugMode, $rethrown);
         $this->assertStateOf(self::FIRST);
     }
 
