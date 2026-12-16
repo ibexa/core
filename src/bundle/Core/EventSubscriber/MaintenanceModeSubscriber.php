@@ -41,7 +41,7 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
      */
     private const RESPONSE_PRIORITY = -200;
 
-    private const BYPASSED_ATTRIBUTE = '_ibexa_maintenance_bypassed';
+    private const NO_STORE_ATTRIBUTE = '_ibexa_maintenance_no_store';
 
     /**
      * The last two are requested by Varnish itself (user context hash and invalidate token), which aborts on a 5xx.
@@ -119,7 +119,7 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         }
 
         if ($this->isBypassed($request, $flag, $this->getParameter('allowed_ips', $scope))) {
-            $request->attributes->set(self::BYPASSED_ATTRIBUTE, true);
+            $request->attributes->set(self::NO_STORE_ATTRIBUTE, true);
 
             return;
         }
@@ -143,17 +143,17 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
             )
         );
         $response->headers->set('Retry-After', (string)$retryAfter);
-        $response->headers->set('Cache-Control', 'no-store');
+        $request->attributes->set(self::NO_STORE_ATTRIBUTE, true);
 
         $event->setResponse($response);
     }
 
     /**
-     * Keeps a shared cache from storing a page that was only served because of the bypass.
+     * Keeps a shared cache from storing the maintenance response, or a page that was only served because of the bypass.
      */
     public function onKernelResponse(ResponseEvent $event): void
     {
-        if (!$event->isMainRequest() || $event->getRequest()->attributes->get(self::BYPASSED_ATTRIBUTE) !== true) {
+        if (!$event->isMainRequest() || $event->getRequest()->attributes->get(self::NO_STORE_ATTRIBUTE) !== true) {
             return;
         }
 

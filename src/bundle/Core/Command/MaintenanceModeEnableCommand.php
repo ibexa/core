@@ -10,6 +10,7 @@ namespace Ibexa\Bundle\Core\Command;
 
 use DateTimeImmutable;
 use Exception;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
@@ -77,6 +78,16 @@ final class MaintenanceModeEnableCommand extends Command
         }
 
         $io->success('Maintenance mode enabled.');
+
+        if (!$options->useLockFile()) {
+            $status = $this->maintenanceModeService->getStatus();
+            if ($status->getFlag() !== null && $status->getFlag()->getSource() === MaintenanceModeFlag::SOURCE_FILE) {
+                $io->note(sprintf(
+                    'The lock file takes precedence over the Setting service and is still in effect (state: %s). Run "ibexa:maintenance-mode:status" for details.',
+                    $status->getState()
+                ));
+            }
+        }
 
         return self::SUCCESS;
     }

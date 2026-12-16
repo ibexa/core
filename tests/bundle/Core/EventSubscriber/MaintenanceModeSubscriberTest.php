@@ -90,7 +90,6 @@ final class MaintenanceModeSubscriberTest extends TestCase
         self::assertNotNull($response);
         self::assertSame(503, $response->getStatusCode());
         self::assertSame('3600', $response->headers->get('Retry-After'));
-        self::assertStringContainsString('no-store', (string)$response->headers->get('Cache-Control'));
         self::assertStringContainsString($expectedContentType, (string)$response->headers->get('Content-Type'));
         self::assertStringContainsString($expectedBodyPart, (string)$response->getContent());
     }
@@ -254,13 +253,13 @@ final class MaintenanceModeSubscriberTest extends TestCase
     }
 
     /**
-     * @dataProvider provideBypasses
+     * @dataProvider provideRequestsWithNoStoreResponse
      *
      * @param array<string, string> $server
      * @param array<string, string> $headers
      * @param array<string, string> $cookies
      */
-    public function testBypassedResponseIsNotStoredBySharedCaches(
+    public function testResponseIsNotStoredBySharedCaches(
         array $server,
         array $headers,
         array $cookies
@@ -278,10 +277,11 @@ final class MaintenanceModeSubscriberTest extends TestCase
     /**
      * @return iterable<string, array{array<string, string>, array<string, string>, array<string, string>}>
      */
-    public function provideBypasses(): iterable
+    public function provideRequestsWithNoStoreResponse(): iterable
     {
         $tokenManager = new BypassTokenManager('app-secret');
 
+        yield 'maintenance response' => [[], [], []];
         yield 'allowed ip' => [['REMOTE_ADDR' => '203.0.113.7'], [], []];
         yield 'header' => [[], [BypassTokenManager::HEADER_NAME => self::TOKEN], []];
         yield 'cookie' => [
@@ -321,6 +321,33 @@ final class MaintenanceModeSubscriberTest extends TestCase
         yield 'sub-request' => ['/products', true, HttpKernelInterface::SUB_REQUEST];
     }
 
+    /**
+     * @dataProvider provideRestAndGraphQlRequests
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function testResponseOfRequestLetThroughByConfigurationIsLeftAlone(
+        string $uri,
+        array $attributes,
+        string $configKey
+    ): void {
+        $this->config[$configKey] = false;
+
+        self::assertSame(
+            'public, s-maxage=600',
+            $this->respond($this->createRequest($uri, $attributes))->headers->get('Cache-Control')
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, string}>
+     */
+    public function provideRestAndGraphQlRequests(): iterable
+    {
+        yield 'rest disabled' => ['/api', ['is_rest_request' => true], 'maintenance_mode.rest'];
+        yield 'graphql disabled' => ['/graphql', [], 'maintenance_mode.graphql'];
+    }
+
     public function testIgnoresSubRequestsAndRequestsWithoutSiteAccess(): void
     {
         $subRequest = new RequestEvent($this->createStub(HttpKernelInterface::class), $this->createRequest('/products'), HttpKernelInterface::SUB_REQUEST);
@@ -333,7 +360,8 @@ final class MaintenanceModeSubscriberTest extends TestCase
     }
 
     /**
-     * Runs the request, then the response of a cacheable page through the subscriber.
+     * Runs the request, then its response through the subscriber, after a cache header listener
+     * has made it cacheable: the maintenance response when there is one, else a page.
      */
     private function respond(
         Request $request,
@@ -341,14 +369,12 @@ final class MaintenanceModeSubscriberTest extends TestCase
     ): Response {
         $subscriber = $this->createSubscriber();
         $kernel = $this->createStub(HttpKernelInterface::class);
-        $subscriber->onKernelRequest(new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST));
+        $requestEvent = new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST);
+        $subscriber->onKernelRequest($requestEvent);
 
-        $event = new ResponseEvent(
-            $kernel,
-            $request,
-            $responseRequestType,
-            new Response('page', 200, ['Cache-Control' => 'public, s-maxage=600'])
-        );
+        $response = $requestEvent->getResponse() ?? new Response('page');
+        $response->headers->set('Cache-Control', 'public, s-maxage=600');
+        $event = new ResponseEvent($kernel, $request, $responseRequestType, $response);
         $subscriber->onKernelResponse($event);
 
         return $event->getResponse();

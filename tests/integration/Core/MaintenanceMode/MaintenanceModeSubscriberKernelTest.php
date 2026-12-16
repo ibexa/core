@@ -12,6 +12,8 @@ use DateTimeImmutable;
 use Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber;
 use Ibexa\Contracts\Test\Core\IbexaKernelTestCase;
 use Ibexa\Core\MaintenanceMode\BypassTokenManager;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -44,6 +46,8 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
     protected function tearDown(): void
     {
         $this->removeLockFile();
+        // Clears the Setting state and the cached absent marker, whatever the test left behind.
+        $this->getMaintenanceModeService()->disable();
 
         parent::tearDown();
     }
@@ -64,7 +68,36 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         self::assertNotNull($response);
         self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
         self::assertSame('3600', $response->headers->get('Retry-After'));
-        self::assertStringContainsString('no-store', (string)$response->headers->get('Cache-Control'));
+    }
+
+    public function testMaintenanceResponseIsNotStoredBySharedCaches(): void
+    {
+        $this->writeLockFile(['targets' => '*']);
+
+        $response = $this->respond($this->createRequest('/products'));
+
+        self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+        self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
+    }
+
+    public function testDefaultStorageAnswersOnlyWhileEnabled(): void
+    {
+        // The first read caches that no setting exists, enabling has to invalidate that.
+        $before = $this->createRequest('/products');
+        self::assertNull($this->handle($before));
+
+        $service = $this->getMaintenanceModeService();
+        $service->enable(new MaintenanceModeOptions());
+
+        $during = $this->createRequest('/products');
+        $response = $this->handle($during);
+        self::assertNotNull($response);
+        self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+
+        $service->disable();
+
+        $after = $this->createRequest('/products');
+        self::assertNull($this->handle($after));
     }
 
     /**
@@ -105,17 +138,10 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         $request = $this->createRequest('/products');
         $request->headers->set(BypassTokenManager::HEADER_NAME, self::TOKEN);
 
-        $subscriber = $this->getIbexaTestCore()->getServiceByClassName(MaintenanceModeSubscriber::class);
-        $subscriber->onKernelRequest(new RequestEvent(self::$kernel, $request, HttpKernelInterface::MAIN_REQUEST));
-        $event = new ResponseEvent(
-            self::$kernel,
-            $request,
-            HttpKernelInterface::MAIN_REQUEST,
-            new Response('page', Response::HTTP_OK, ['Cache-Control' => 'public, s-maxage=600'])
-        );
-        $subscriber->onKernelResponse($event);
+        $response = $this->respond($request);
 
-        self::assertSame('no-store', $event->getResponse()->headers->get('Cache-Control'));
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
     }
 
     public function testInvalidBypassHeaderDoesNotLetTheRequestThrough(): void
@@ -187,6 +213,29 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         $subscriber->onKernelRequest($event);
 
         return $event->getResponse();
+    }
+
+    /**
+     * Runs the request, then its response through the subscriber, after a cache header listener
+     * has made it cacheable: the maintenance response when there is one, else a page.
+     */
+    private function respond(Request $request): Response
+    {
+        $subscriber = $this->getIbexaTestCore()->getServiceByClassName(MaintenanceModeSubscriber::class);
+        $requestEvent = new RequestEvent(self::$kernel, $request, HttpKernelInterface::MAIN_REQUEST);
+        $subscriber->onKernelRequest($requestEvent);
+
+        $response = $requestEvent->getResponse() ?? new Response('page');
+        $response->headers->set('Cache-Control', 'public, s-maxage=600');
+        $event = new ResponseEvent(self::$kernel, $request, HttpKernelInterface::MAIN_REQUEST, $response);
+        $subscriber->onKernelResponse($event);
+
+        return $event->getResponse();
+    }
+
+    private function getMaintenanceModeService(): MaintenanceModeServiceInterface
+    {
+        return $this->getIbexaTestCore()->getServiceByClassName(MaintenanceModeServiceInterface::class);
     }
 
     /**

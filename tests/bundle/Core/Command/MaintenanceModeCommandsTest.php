@@ -55,6 +55,45 @@ final class MaintenanceModeCommandsTest extends TestCase
         self::assertSame(Command::SUCCESS, $exitCode);
     }
 
+    /**
+     * @dataProvider provideEnableStatuses
+     *
+     * @param array<string, mixed> $input
+     */
+    public function testEnableNotesWhenTheLockFileIsInEffect(
+        MaintenanceModeStatus $status,
+        array $input,
+        bool $expectNote
+    ): void {
+        $service = $this->createStub(MaintenanceModeServiceInterface::class);
+        $service->method('getStatus')->willReturn($status);
+
+        $tester = new CommandTester(new MaintenanceModeEnableCommand($service));
+
+        self::assertSame(Command::SUCCESS, $tester->execute($input));
+        self::assertStringContainsString('Maintenance mode enabled.', $tester->getDisplay());
+        self::assertSame($expectNote, strpos($tester->getDisplay(), 'lock file takes precedence') !== false);
+    }
+
+    /**
+     * @return iterable<string, array{MaintenanceModeStatus, array<string, mixed>, bool}>
+     */
+    public function provideEnableStatuses(): iterable
+    {
+        $lockFile = new MaintenanceModeStatus(
+            new MaintenanceModeFlag([], null, null, null, MaintenanceModeFlag::SOURCE_FILE),
+            MaintenanceModeFlag::STATE_ACTIVE
+        );
+
+        yield 'lock file in effect' => [$lockFile, [], true];
+        yield 'lock file in effect, written with --file' => [$lockFile, ['--file' => true], false];
+        yield 'setting in effect' => [
+            new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE),
+            [],
+            false,
+        ];
+    }
+
     public function testEnableReportsInvalidDates(): void
     {
         $tester = new CommandTester(
