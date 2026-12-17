@@ -11,6 +11,7 @@ namespace Ibexa\Core\Repository;
 use Ibexa\Contracts\Core\Persistence\Bookmark\CreateStruct;
 use Ibexa\Contracts\Core\Persistence\Bookmark\Handler as BookmarkHandler;
 use Ibexa\Contracts\Core\Repository\BookmarkService as BookmarkServiceInterface;
+use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException as APIBadStateException;
 use Ibexa\Contracts\Core\Repository\Exceptions\Exception as RepositoryException;
 use Ibexa\Contracts\Core\Repository\Repository as RepositoryInterface;
 use Ibexa\Contracts\Core\Repository\Values\Bookmark\BookmarkList;
@@ -61,6 +62,9 @@ class BookmarkService implements BookmarkServiceInterface
         try {
             $this->bookmarkHandler->create($createStruct);
             $this->repository->commit();
+        } catch (APIBadStateException $ex) {
+            $this->repository->rollback();
+            throw new InvalidArgumentException('$location', 'Location is already bookmarked.', $ex);
         } catch (Throwable $ex) {
             $this->repository->rollback();
             throw $ex;

@@ -116,7 +116,8 @@ tables:
         indexes:
             ibexa_content_bookmark_location: { fields: [node_id] }
             ibexa_content_bookmark_user: { fields: [user_id] }
-            ibexa_content_bookmark_user_location: { fields: [user_id, node_id] }
+        uniqueConstraints:
+            ibexa_content_bookmark_user_location_uidx: { fields: [user_id, node_id] }
         id:
             id: { type: integer, nullable: false, options: { autoincrement: true } }
         fields:
