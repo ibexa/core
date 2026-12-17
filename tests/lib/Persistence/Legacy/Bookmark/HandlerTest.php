@@ -10,11 +10,13 @@ namespace Ibexa\Tests\Core\Persistence\Legacy\Bookmark;
 
 use Ibexa\Contracts\Core\Persistence\Bookmark\Bookmark;
 use Ibexa\Contracts\Core\Persistence\Bookmark\CreateStruct;
+use Ibexa\Core\Base\Exceptions\DatabaseException;
 use Ibexa\Core\Persistence\Legacy\Bookmark\Gateway;
 use Ibexa\Core\Persistence\Legacy\Bookmark\Handler;
 use Ibexa\Core\Persistence\Legacy\Bookmark\Mapper;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 class HandlerTest extends TestCase
 {
@@ -65,6 +67,29 @@ class HandlerTest extends TestCase
         $this->handler->create($createStruct);
 
         $this->assertEquals($bookmark->id, self::BOOKMARK_ID);
+    }
+
+    public function testCreateRethrowsOtherDatabaseFailures(): void
+    {
+        $createStruct = new CreateStruct(['locationId' => 54, 'userId' => 87]);
+        $bookmark = new Bookmark(['locationId' => 54, 'userId' => 87]);
+        $failure = DatabaseException::wrap(new RuntimeException('Connection lost'));
+
+        $this->mapper
+            ->expects(self::once())
+            ->method('createBookmarkFromCreateStruct')
+            ->with($createStruct)
+            ->willReturn($bookmark);
+
+        $this->gateway
+            ->expects(self::once())
+            ->method('insertBookmark')
+            ->with($bookmark)
+            ->willThrowException($failure);
+
+        $this->expectExceptionObject($failure);
+
+        $this->handler->create($createStruct);
     }
 
     public function testDelete()
