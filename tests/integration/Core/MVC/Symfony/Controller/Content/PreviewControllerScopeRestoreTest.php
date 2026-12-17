@@ -119,10 +119,10 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
             self::getContentService(),
             self::getLocationService(),
             $kernel,
-            self::getService(ContentPreviewHelper::class),
+            self::getServiceByClassName(ContentPreviewHelper::class),
             $authorizationChecker,
-            self::getService(PreviewLocationProvider::class),
-            self::getService(CustomLocationControllerChecker::class),
+            self::getServiceByClassName(PreviewLocationProvider::class),
+            self::getServiceByClassName(CustomLocationControllerChecker::class),
             $debugMode
         );
 
@@ -137,7 +137,7 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
 
     private function assertStateOf(string $siteAccessName): void
     {
-        $current = self::getService(SiteAccessService::class)->getCurrent();
+        $current = self::getServiceByClassName(SiteAccessService::class)->getCurrent();
         self::assertNotNull($current);
         self::assertSame($siteAccessName, $current->name);
 
@@ -148,7 +148,7 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
             $configResolver->getParameter('languages')
         );
 
-        self::assertFalse(self::getService(ContentPreviewHelper::class)->isPreviewActive());
+        self::assertFalse(self::getServiceByClassName(ContentPreviewHelper::class)->isPreviewActive());
     }
 
     /**
@@ -168,20 +168,5 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
             ),
             MVCEvents::SITEACCESS
         );
-    }
-
-    /**
-     * @template T of object
-     *
-     * @param class-string<T> $className
-     *
-     * @return T
-     */
-    private static function getService(string $className): object
-    {
-        $service = self::getContainer()->get($className);
-        self::assertInstanceOf($className, $service);
-
-        return $service;
     }
 }

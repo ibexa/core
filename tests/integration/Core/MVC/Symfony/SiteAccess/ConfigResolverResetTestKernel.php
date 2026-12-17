@@ -9,6 +9,10 @@ declare(strict_types=1);
 namespace Ibexa\Tests\Integration\Core\MVC\Symfony\SiteAccess;
 
 use Ibexa\Contracts\Core\Test\IbexaTestKernel;
+use Ibexa\Core\Helper\ContentPreviewHelper;
+use Ibexa\Core\Helper\PreviewLocationProvider;
+use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessService;
+use Ibexa\Core\MVC\Symfony\View\CustomLocationControllerChecker;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
@@ -30,6 +34,16 @@ final class ConfigResolverResetTestKernel extends IbexaTestKernel
         self::FIRST_SITE_ACCESS => 10,
         self::SECOND_SITE_ACCESS => 14,
     ];
+
+    protected static function getExposedServicesByClass(): iterable
+    {
+        yield from parent::getExposedServicesByClass();
+
+        yield ContentPreviewHelper::class;
+        yield PreviewLocationProvider::class;
+        yield CustomLocationControllerChecker::class;
+        yield SiteAccessService::class;
+    }
 
     public function registerContainerConfiguration(LoaderInterface $loader): void
     {
