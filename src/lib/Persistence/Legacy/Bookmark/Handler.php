@@ -8,10 +8,13 @@ declare(strict_types=1);
 
 namespace Ibexa\Core\Persistence\Legacy\Bookmark;
 
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Ibexa\Contracts\Core\Persistence\Bookmark\Bookmark;
 use Ibexa\Contracts\Core\Persistence\Bookmark\CreateStruct;
 use Ibexa\Contracts\Core\Persistence\Bookmark\Handler as HandlerInterface;
 use Ibexa\Contracts\Core\Persistence\Content\Location;
+use Ibexa\Core\Base\Exceptions\BadStateException;
+use Ibexa\Core\Base\Exceptions\DatabaseException;
 
 /**
  * Storage Engine handler for bookmarks.
@@ -46,7 +49,17 @@ class Handler implements HandlerInterface
         $bookmark = $this->mapper->createBookmarkFromCreateStruct(
             $createStruct
         );
-        $bookmark->id = $this->gateway->insertBookmark($bookmark);
+
+        try {
+            $bookmark->id = $this->gateway->insertBookmark($bookmark);
+        } catch (DatabaseException $e) {
+            if ($e->getPrevious() instanceof UniqueConstraintViolationException) {
+                // Concurrency: another request has bookmarked the same Location for the same user
+                throw new BadStateException('$createStruct', 'The user has already bookmarked the Location.', $e);
+            }
+
+            throw $e;
+        }
 
         return $bookmark;
     }
