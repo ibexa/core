@@ -96,11 +96,14 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
         $kernel->expects(self::never())->method('handle');
 
         $this->handleRequest(self::FIRST);
+        $denied = false;
         try {
             $this->preview($kernel, false, false);
-            self::fail('Expected ' . AccessDeniedException::class);
         } catch (AccessDeniedException $e) {
+            $denied = true;
         }
+
+        self::assertTrue($denied, AccessDeniedException::class . ' was not thrown');
 
         $this->assertStateOf(self::FIRST);
     }
