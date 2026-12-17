@@ -1038,9 +1038,9 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
         }
 
         yield 'handler DSN with a URL-encoded password' => ['SESSION_HANDLER_ID', 'ibexa.session.handler_id', 'redis://user:p%40ss%2Fw@redis:6379', 'redis://user:p%40ss%2Fw@redis:6379'];
-        yield 'mailer transport with a URL-encoded password' => ['MAILER_TRANSPORT', 'mailer_transport', 'smtp://user:Ab%2Bc%2Fd%3De1@smtp.example.com:587', 'smtp://user:Ab%2Bc%2Fd%3De1@smtp.example.com:587'];
-        yield 'log type with encoded characters' => ['LOG_TYPE', 'log_type', 'stream%2Ba%2Bb', 'stream%2Ba%2Bb'];
-        yield 'purge type with encoded characters' => ['HTTPCACHE_PURGE_TYPE', 'purge_type', 'varnish%2Ba%2Bb', 'varnish%2Ba%2Bb'];
+        yield 'mailer transport with a URL-encoded password before a reference' => ['MAILER_TRANSPORT', 'mailer_transport', 'smtp://user:Ab%2Bc%2Fd%3De1@%kernel.environment%.example.com:587', 'smtp://user:Ab%2Bc%2Fd%3De1@unit.example.com:587'];
+        yield 'log type with encoded characters before a reference' => ['LOG_TYPE', 'log_type', 'stream%2Ba%2Bb/%kernel.environment%', 'stream%2Ba%2Bb/unit'];
+        yield 'purge type with encoded characters before a reference' => ['HTTPCACHE_PURGE_TYPE', 'purge_type', 'varnish%2Ba%2Bb/%kernel.environment%', 'varnish%2Ba%2Bb/unit'];
     }
 
     public function testDfsNfsPathIsUsedAsGiven(): void
