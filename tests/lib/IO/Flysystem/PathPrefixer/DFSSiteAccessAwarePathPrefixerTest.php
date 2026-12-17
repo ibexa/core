@@ -17,6 +17,8 @@ use Ibexa\Core\IO\Flysystem\PathPrefixer\PathPrefixerInterface;
  */
 final class DFSSiteAccessAwarePathPrefixerTest extends BaseSiteAccessAwarePathPrefixerTestCase
 {
+    private const string PROJECT_DIR = '/var/www/project';
+
     public function getDataForTestPrefixPath(): iterable
     {
         $dfsRootDir = $this->getDFSRootDir();
@@ -59,7 +61,52 @@ final class DFSSiteAccessAwarePathPrefixerTest extends BaseSiteAccessAwarePathPr
         yield 'relative file path' => ['/foo/bar', $dfsRootDir . '/var/storage/foo/bar'];
     }
 
+    /**
+     * @dataProvider getDataForTestPrefixPathResolvesRootDir
+     */
+    public function testPrefixPathResolvesRootDir(
+        string $expectedPrefixedPath,
+        string $rootDir
+    ): void {
+        self::assertSame(
+            $expectedPrefixedPath,
+            $this->createPrefixer($rootDir)->prefixPath('foo')
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public function getDataForTestPrefixPathResolvesRootDir(): iterable
+    {
+        yield 'absolute root directory outside of the project' => [
+            '/mnt/nfs/var/storage/foo',
+            '/mnt/nfs',
+        ];
+        yield 'absolute root directory with trailing separator' => [
+            '/mnt/nfs/var/storage/foo',
+            '/mnt/nfs/',
+        ];
+        yield 'absolute root directory inside of the project' => [
+            self::PROJECT_DIR . '/dfs/var/storage/foo',
+            self::PROJECT_DIR . '/dfs',
+        ];
+        yield 'root directory relative to the project' => [
+            self::PROJECT_DIR . '/dfs/var/storage/foo',
+            'dfs',
+        ];
+        yield 'nested root directory relative to the project' => [
+            self::PROJECT_DIR . '/shared/dfs/var/storage/foo',
+            'shared/dfs/',
+        ];
+    }
+
     protected function getPrefixer(): PathPrefixerInterface
+    {
+        return $this->createPrefixer($this->getDFSRootDir());
+    }
+
+    private function createPrefixer(string $rootDir): PathPrefixerInterface
     {
         $dynamicPath = '$var_dir$/$storage_dir$/';
         $configProcessor = $this->createMock(ConfigProcessor::class);
@@ -70,8 +117,9 @@ final class DFSSiteAccessAwarePathPrefixerTest extends BaseSiteAccessAwarePathPr
 
         return new DFSSiteAccessAwarePathPrefixer(
             $configProcessor,
-            $this->getDFSRootDir(),
-            $dynamicPath
+            $rootDir,
+            $dynamicPath,
+            self::PROJECT_DIR
         );
     }
 

@@ -819,7 +819,6 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
 
             $parameterMap = [
                 'dfs_database_charset' => 'database_charset',
-                'dfs_database_driver' => 'database_driver',
                 'dfs_database_collation' => 'database_collation',
             ];
 
@@ -829,6 +828,14 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
                     $_SERVER[strtoupper($dfsParameter)] ?? $container->getParameter($platformParameter)
                 );
             }
+
+            $defaultDatabaseDriver = $container->hasParameter('database_driver')
+                ? $container->getParameter('database_driver')
+                : 'pdo_mysql';
+            $container->setParameter(
+                'dfs_database_driver',
+                $_SERVER['DFS_DATABASE_DRIVER'] ?? $defaultDatabaseDriver
+            );
 
             $loader = new Loader\YamlFileLoader($container, new FileLocator($projectDir . '/config/packages/dfs'));
             $loader->load('dfs.yaml');

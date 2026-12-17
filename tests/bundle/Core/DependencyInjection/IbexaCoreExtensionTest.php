@@ -945,6 +945,47 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
     /**
      * Prepare Core Container for compilation by mocking required parameters and compile it.
      */
+    /**
+     * @dataProvider provideDFSDatabaseDriverConfiguration
+     */
+    public function testDFSDatabaseDriverConfiguration(
+        string $expectedDriver,
+        ?string $databaseDriver,
+        ?string $dfsDatabaseDriver
+    ): void {
+        $this->container->setParameter('kernel.project_dir', __DIR__ . '/Fixtures/DFSProject');
+        $this->container->setParameter('database_charset', 'utf8mb4');
+        $this->container->setParameter('database_collation', 'utf8mb4_unicode_520_ci');
+        if ($databaseDriver !== null) {
+            $this->container->setParameter('database_driver', $databaseDriver);
+        }
+
+        $_SERVER['DFS_NFS_PATH'] = '/mnt/nfs';
+        if ($dfsDatabaseDriver !== null) {
+            $_SERVER['DFS_DATABASE_DRIVER'] = $dfsDatabaseDriver;
+        }
+
+        try {
+            $this->load();
+        } finally {
+            unset($_SERVER['DFS_NFS_PATH'], $_SERVER['DFS_DATABASE_DRIVER']);
+        }
+
+        $this->assertContainerBuilderHasParameter('dfs_database_driver', $expectedDriver);
+        $this->assertContainerBuilderHasParameter('dfs_config_loaded', true);
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, ?string}>
+     */
+    public function provideDFSDatabaseDriverConfiguration(): iterable
+    {
+        yield 'no driver configured' => ['pdo_mysql', null, null];
+        yield 'driver of the default connection' => ['pdo_pgsql', 'pdo_pgsql', null];
+        yield 'dedicated DFS driver' => ['pdo_pgsql', null, 'pdo_pgsql'];
+        yield 'dedicated DFS driver takes precedence' => ['pdo_pgsql', 'pdo_mysql', 'pdo_pgsql'];
+    }
+
     private function compileCoreContainer(): void
     {
         $this->disableCheckExceptionOnInvalidReferenceBehaviorPass();
