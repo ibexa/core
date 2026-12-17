@@ -24,6 +24,7 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends TestCase
 {
     private const TABLE_NAME = 'ezcontentbrowsebookmark';
     private const INDEX_NAME = 'ezcontentbrowsebookmark_user_location';
+    private const UNIQUE_INDEX_NAME = 'ezcontentbrowsebookmark_user_location_uidx';
 
     private Connection $connection;
 
@@ -32,7 +33,7 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends TestCase
         $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
     }
 
-    public function testRemovesDuplicatesAndMakesTheIndexUnique(): void
+    public function testRemovesDuplicatesAndReplacesTheIndexWithAUniqueOne(): void
     {
         $this->createBookmarkTable();
         $this->insertBookmark(5, 14, 43);
@@ -48,8 +49,10 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends TestCase
         self::assertSame([2, 3, 5], $this->loadBookmarkIds());
 
         $schema = $this->introspectSchema();
-        self::assertTrue($schema->getTable(self::TABLE_NAME)->getIndex(self::INDEX_NAME)->isUnique());
-        self::assertSame([], $this->getQueuedSql($schema), 'Nothing should be left to do once the index is unique');
+        $table = $schema->getTable(self::TABLE_NAME);
+        self::assertFalse($table->hasIndex(self::INDEX_NAME));
+        self::assertTrue($table->getIndex(self::UNIQUE_INDEX_NAME)->isUnique());
+        self::assertSame([], $this->getQueuedSql($schema), 'Nothing should be left to do once the unique index exists');
     }
 
     public function testSkipsWithoutBookmarkTable(): void

@@ -15,15 +15,15 @@ use Ibexa\Contracts\DoctrineMigrations\Migrations\IbexaMigrationInterface;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\SqlPlatform;
 
 /**
- * Makes the (user, Location) index of "ibexa_content_bookmark" unique on databases that got the 5.0
- * schema without the unique key, as {@see AddUniqueBookmarkUserLocationKeyMigration} only handles the
- * 4.6 one: those already on 5.0, and SQLite ones, where {@see RenameSchemaTo5_0Migration} recreates the
- * index as a regular one. Duplicates are removed the same way. A no-op once the index is unique.
+ * Replaces the (user, Location) index of "ibexa_content_bookmark" with a unique one on databases which
+ * were already on 5.0, as {@see AddUniqueBookmarkUserLocationKeyMigration} handles only the 4.6 table.
+ * A no-op once the unique index exists, so also on databases upgraded from 4.6: the index is unique
+ * there before {@see RenameSchemaTo5_0Migration} renames it.
  */
 final class AddUniqueContentBookmarkUserLocationKeyMigration extends AbstractSqlMigration implements IbexaMigrationInterface
 {
     private const TABLE_NAME = 'ibexa_content_bookmark';
-    private const INDEX_NAME = 'ibexa_content_bookmark_user_location';
+    private const UNIQUE_INDEX_NAME = 'ibexa_content_bookmark_user_location_uidx';
 
     public function getDescription(): string
     {
@@ -44,7 +44,10 @@ final class AddUniqueContentBookmarkUserLocationKeyMigration extends AbstractSql
     {
         $this->abortIfUnsupportedPlatform(SqlPlatform::MYSQL, SqlPlatform::MARIADB, SqlPlatform::POSTGRESQL, SqlPlatform::SQLITE);
 
-        if (!$schema->hasTable(self::TABLE_NAME) || $this->isIndexUnique($schema)) {
+        if (
+            !$schema->hasTable(self::TABLE_NAME)
+            || $schema->getTable(self::TABLE_NAME)->hasIndex(self::UNIQUE_INDEX_NAME)
+        ) {
             return;
         }
 
@@ -55,12 +58,5 @@ final class AddUniqueContentBookmarkUserLocationKeyMigration extends AbstractSql
         } elseif ($this->isSqlite()) {
             $this->addSqlFile(__DIR__ . '/sql/add-unique-content-bookmark-user-location-key-sqlite.sql');
         }
-    }
-
-    private function isIndexUnique(Schema $schema): bool
-    {
-        $table = $schema->getTable(self::TABLE_NAME);
-
-        return $table->hasIndex(self::INDEX_NAME) && $table->getIndex(self::INDEX_NAME)->isUnique();
     }
 }
