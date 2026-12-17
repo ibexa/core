@@ -24,7 +24,10 @@ use Ibexa\Tests\Integration\Core\MVC\Symfony\SiteAccess\ConfigResolverResetTestK
 use RuntimeException;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Throwable;
@@ -57,36 +60,56 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
     }
 
     /**
-     * @return iterable<string, array{Throwable, bool}>
+     * @return iterable<string, array{Throwable, bool, class-string<Throwable>|null}>
      */
     public static function provideSubRequestErrors(): iterable
     {
-        yield 'render error' => [new RuntimeException('Template error'), false];
-        yield 'render error, debug mode' => [new RuntimeException('Template error'), true];
-        yield 'not found' => [new NotFoundException('Location', self::HOME_LOCATION_ID), false];
-        yield 'not found, debug mode' => [new NotFoundException('Location', self::HOME_LOCATION_ID), true];
+        $notFound = new NotFoundException('Location', self::HOME_LOCATION_ID);
+
+        yield 'render error' => [new RuntimeException('Template error'), false, null];
+        yield 'render error, debug mode' => [new RuntimeException('Template error'), true, BadStateException::class];
+        yield 'not found' => [$notFound, false, null];
+        yield 'not found, debug mode' => [$notFound, true, BadStateException::class];
     }
 
     /**
+     * The sub-request runs through the real HttpKernel, so the SiteAccess it matches is put back
+     * (or not) exactly as in production: HttpKernel finishes a sub-request only for an \Exception.
+     *
      * @dataProvider provideSubRequestErrors
+     *
+     * @param class-string<Throwable>|null $expectedThrown
      */
     public function testFailedSubRequestRestoresScopeAndEndsPreview(
         Throwable $subRequestError,
-        bool $debugMode
+        bool $debugMode,
+        ?string $expectedThrown
     ): void {
-        $kernel = $this->createMock(HttpKernelInterface::class);
-        $kernel->expects(self::once())->method('handle')->willThrowException($subRequestError);
+        $this->getEventDispatcher()->addListener(
+            KernelEvents::REQUEST,
+            static function (RequestEvent $event) use ($subRequestError): void {
+                if (!$event->isMainRequest()) {
+                    throw $subRequestError;
+                }
+            },
+            // right after SiteAccessMatchListener (45) matched the previewed SiteAccess
+            40
+        );
 
-        $this->handleRequest(self::FIRST);
-        // debug mode rethrows the error, the state it leaves behind is asserted either way
-        $rethrown = false;
+        $request = $this->handleRequest(self::FIRST);
+        $thrown = null;
         try {
-            $this->preview($kernel, true, $debugMode);
-        } catch (BadStateException $e) {
-            $rethrown = true;
+            $this->preview(
+                $request,
+                self::getServiceByClassName(HttpKernelInterface::class, 'http_kernel'),
+                true,
+                $debugMode
+            );
+        } catch (Throwable $e) {
+            $thrown = get_class($e);
         }
 
-        self::assertSame($debugMode, $rethrown);
+        self::assertSame($expectedThrown, $thrown);
         $this->assertStateOf(self::FIRST);
     }
 
@@ -95,10 +118,10 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
         $kernel = $this->createMock(HttpKernelInterface::class);
         $kernel->expects(self::never())->method('handle');
 
-        $this->handleRequest(self::FIRST);
+        $request = $this->handleRequest(self::FIRST);
         $denied = false;
         try {
-            $this->preview($kernel, false, false);
+            $this->preview($request, $kernel, false, false);
         } catch (AccessDeniedException $e) {
             $denied = true;
         }
@@ -109,6 +132,7 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
     }
 
     private function preview(
+        Request $request,
         HttpKernelInterface $kernel,
         bool $granted,
         bool $debugMode
@@ -126,11 +150,13 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
             $authorizationChecker,
             self::getServiceByClassName(PreviewLocationProvider::class),
             self::getServiceByClassName(CustomLocationControllerChecker::class),
-            $debugMode
+            $debugMode,
+            null,
+            $this->getEventDispatcher()
         );
 
         $controller->previewContentAction(
-            Request::create('/'),
+            $request,
             $content->getId(),
             $content->getVersionInfo()->getVersionNo(),
             self::LANGUAGE,
@@ -155,21 +181,26 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
     }
 
     /**
-     * Does what SiteAccessMatchListener does for a main request: SiteAccessListener copies the matched
-     * SiteAccess into the shared SiteAccess service object.
+     * Does what SiteAccessMatchListener does for a main request: the matched SiteAccess goes to the request
+     * attributes, and SiteAccessListener copies it into the shared SiteAccess service object.
      */
-    private function handleRequest(string $siteAccessName): void
+    private function handleRequest(string $siteAccessName): Request
     {
-        $eventDispatcher = self::getContainer()->get('event_dispatcher');
-        self::assertInstanceOf(EventDispatcherInterface::class, $eventDispatcher);
+        $siteAccess = new SiteAccess($siteAccessName, 'header');
+        $request = Request::create('/');
+        $request->attributes->set('siteaccess', $siteAccess);
+        self::getServiceByClassName(RequestStack::class, 'request_stack')->push($request);
 
-        $eventDispatcher->dispatch(
-            new PostSiteAccessMatchEvent(
-                new SiteAccess($siteAccessName, 'header'),
-                Request::create('/'),
-                HttpKernelInterface::MAIN_REQUEST
-            ),
+        $this->getEventDispatcher()->dispatch(
+            new PostSiteAccessMatchEvent($siteAccess, $request, HttpKernelInterface::MAIN_REQUEST),
             MVCEvents::SITEACCESS
         );
+
+        return $request;
+    }
+
+    private function getEventDispatcher(): EventDispatcherInterface
+    {
+        return self::getServiceByClassName(EventDispatcherInterface::class, 'event_dispatcher');
     }
 }
