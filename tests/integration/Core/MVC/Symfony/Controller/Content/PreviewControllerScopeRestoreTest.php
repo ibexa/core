@@ -128,7 +128,7 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
 
         $controller->previewContentAction(
             Request::create('/'),
-            $content->id,
+            $content->getId(),
             $content->getVersionInfo()->versionNo,
             self::LANGUAGE,
             self::SECOND
