@@ -104,7 +104,7 @@ class PreviewController
             $content = $this->contentService->loadContent($contentId, [$language], $versionNo);
             $location = $locationId !== null
                 ? $this->locationService->loadLocation($locationId)
-                : $this->locationProvider->loadMainLocationByContent($content);
+                : $this->locationProvider->loadReadableLocationByContent($content);
 
             if (!$location instanceof Location) {
                 throw new NotImplementedException('Preview for content without Locations');

@@ -121,7 +121,7 @@ final class PreviewControllerTest extends TestCase
 
         $location = $this->createMock(Location::class);
         $this->locationProvider
-            ->method('loadMainLocationByContent')
+            ->method('loadReadableLocationByContent')
             ->with($content)
             ->willReturn($location)
         ;
@@ -151,7 +151,7 @@ final class PreviewControllerTest extends TestCase
 
         $siteAccess = $this->createMock(SiteAccess::class);
         $this->locationProvider
-            ->method('loadMainLocationByContent')
+            ->method('loadReadableLocationByContent')
             ->with($content)
             ->willReturn($location)
         ;
@@ -244,7 +244,7 @@ final class PreviewControllerTest extends TestCase
              ->getMockForAbstractClass();
 
         if (null === $locationId) {
-            $this->locationProvider->method('loadMainLocationByContent')->with($content)->willReturn($location);
+            $this->locationProvider->method('loadReadableLocationByContent')->with($content)->willReturn($location);
         } else {
             $this->locationService->method('loadLocation')->with($locationId)->willReturn($location);
         }
