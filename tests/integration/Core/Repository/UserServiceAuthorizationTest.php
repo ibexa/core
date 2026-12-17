@@ -98,11 +98,8 @@ class UserServiceAuthorizationTest extends BaseTestCase
 
     /**
      * Test for the loadSubUserGroups() method.
-     *
-     * @covers \Ibexa\Contracts\Core\Repository\UserService::loadSubUserGroups()
-     *
-     * @depends Ibexa\Tests\Integration\Core\Repository\UserServiceTest::testLoadSubUserGroups
      */
+    #[DependsExternal(UserServiceTest::class, 'testLoadSubUserGroups')]
     public function testLoadSubUserGroupsSkipsSubGroupsUserCannotRead(): void
     {
         $repository = $this->getRepository();
