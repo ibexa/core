@@ -13,6 +13,7 @@ use Ibexa\Contracts\Core\Persistence\Bookmark\CreateStruct;
 use Ibexa\Contracts\Core\Persistence\Bookmark\Handler as BookmarkHandler;
 use Ibexa\Contracts\Core\Persistence\Content\Location;
 use Ibexa\Contracts\Core\Persistence\Handler;
+use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException;
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
 use Ibexa\Tests\Integration\Core\RepositoryTestCase;
 
@@ -53,6 +54,21 @@ final class BookmarkHandlerTest extends RepositoryTestCase
 
         // Check if location has been removed from bookmarks
         self::assertSameArrayWithUserIds([], $location);
+    }
+
+    public function testCreateRefusesADuplicatedBookmark(): void
+    {
+        $locationId = $this->createTestContent()->getContentInfo()->getMainLocationId();
+
+        self::assertNotEmpty($locationId);
+
+        $location = $this->handler->locationHandler()->load($locationId);
+        $this->addToBookmark($location);
+
+        $this->expectException(BadStateException::class);
+        $this->expectExceptionMessage('The user has already bookmarked the Location.');
+
+        $this->addToBookmark($location);
     }
 
     /**
