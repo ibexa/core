@@ -23,8 +23,7 @@ final class RouterResetTest extends IbexaKernelTestCase
 {
     public function testServicesResetMakesTheRouterMatchEachRequestAgain(): void
     {
-        $router = self::getContainer()->get(Router::class);
-        self::assertInstanceOf(Router::class, $router);
+        $router = self::getServiceByClassName(Router::class);
         $servicesResetter = self::getContainer()->get('services_resetter');
         self::assertInstanceOf(ResetInterface::class, $servicesResetter);
 

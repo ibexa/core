@@ -18,6 +18,9 @@ use Ibexa\Contracts\Core\Repository\TrashService;
 use Ibexa\Contracts\Core\Test\IbexaTestKernel;
 use Ibexa\Contracts\Core\Test\Persistence\Fixture\YamlFixture;
 use Ibexa\Contracts\Test\Core\IbexaTestKernel as BaseIbexaTestKernel;
+use Ibexa\Core\Helper\ContentPreviewHelper;
+use Ibexa\Core\MVC\Symfony\SiteAccess\Router;
+use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessService;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
@@ -61,6 +64,9 @@ final class TestKernel extends BaseIbexaTestKernel
         yield TrashService::class;
         yield BookmarkService::class;
         yield Handler::class;
+        yield Router::class;
+        yield SiteAccessService::class;
+        yield ContentPreviewHelper::class;
     }
 
     public function getFixtures(): iterable

@@ -31,8 +31,7 @@ final class SiteAccessServiceResetTest extends IbexaKernelTestCase
 {
     public function testServicesResetDropsUnbalancedScopeChange(): void
     {
-        $siteAccessService = self::getContainer()->get(SiteAccessService::class);
-        self::assertInstanceOf(SiteAccessService::class, $siteAccessService);
+        $siteAccessService = self::getServiceByClassName(SiteAccessService::class);
 
         $this->handleRequest('__default_site_access__');
         $this->getEventDispatcher()->dispatch(
@@ -53,8 +52,7 @@ final class SiteAccessServiceResetTest extends IbexaKernelTestCase
 
     public function testServicesResetEndsPreviewAndGivesPreviewHelperTheSharedSiteAccessBack(): void
     {
-        $previewHelper = self::getContainer()->get(ContentPreviewHelper::class);
-        self::assertInstanceOf(ContentPreviewHelper::class, $previewHelper);
+        $previewHelper = self::getServiceByClassName(ContentPreviewHelper::class);
 
         $this->handleRequest('__default_site_access__');
         $previewHelper->setPreviewActive(true);
