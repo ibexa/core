@@ -31,6 +31,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Throwable;
+use TypeError;
 
 /**
  * A failed preview must not leave the previewed SiteAccess's config scope or the preview mode on
@@ -65,11 +66,14 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
     public static function provideSubRequestErrors(): iterable
     {
         $notFound = new NotFoundException('Location', self::HOME_LOCATION_ID);
+        $typeError = new TypeError('Argument #1 must be of type int, string given');
 
         yield 'render error' => [new RuntimeException('Template error'), false, null];
         yield 'render error, debug mode' => [new RuntimeException('Template error'), true, BadStateException::class];
         yield 'not found' => [$notFound, false, null];
         yield 'not found, debug mode' => [$notFound, true, BadStateException::class];
+        yield 'type error' => [$typeError, false, TypeError::class];
+        yield 'type error, debug mode' => [$typeError, true, TypeError::class];
     }
 
     /**

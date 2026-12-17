@@ -7,6 +7,7 @@
 
 namespace Ibexa\Core\MVC\Symfony\Controller\Content;
 
+use Error;
 use Exception;
 use Ibexa\Contracts\Core\Repository\ContentService;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException as APINotFoundException;
@@ -18,6 +19,8 @@ use Ibexa\Contracts\Core\Repository\Values\Content\Location;
 use Ibexa\Core\Base\Exceptions\BadStateException;
 use Ibexa\Core\Helper\ContentPreviewHelper;
 use Ibexa\Core\Helper\PreviewLocationProvider;
+use Ibexa\Core\MVC\Symfony\Event\PostSiteAccessMatchEvent;
+use Ibexa\Core\MVC\Symfony\MVCEvents;
 use Ibexa\Core\MVC\Symfony\Routing\Generator\UrlAliasGenerator;
 use Ibexa\Core\MVC\Symfony\Routing\UrlAliasRouter;
 use Ibexa\Core\MVC\Symfony\Security\Authorization\Attribute as AuthorizationAttribute;
@@ -32,6 +35,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 class PreviewController
 {
@@ -63,6 +67,8 @@ class PreviewController
 
     private bool $debugMode;
 
+    private ?EventDispatcherInterface $eventDispatcher;
+
     public function __construct(
         ContentService $contentService,
         LocationService $locationService,
@@ -72,7 +78,8 @@ class PreviewController
         PreviewLocationProvider $locationProvider,
         CustomLocationControllerChecker $controllerChecker,
         bool $debugMode = false,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?EventDispatcherInterface $eventDispatcher = null
     ) {
         $this->contentService = $contentService;
         $this->locationService = $locationService;
@@ -83,6 +90,7 @@ class PreviewController
         $this->controllerChecker = $controllerChecker;
         $this->debugMode = $debugMode;
         $this->logger = $logger ?? new NullLogger();
+        $this->eventDispatcher = $eventDispatcher;
     }
 
     /**
@@ -147,6 +155,10 @@ class PreviewController
                 return new Response($message);
             } catch (Exception $e) {
                 return $this->buildResponseForGenericPreviewError($location, $content, $e);
+            } catch (Error $e) {
+                $this->restoreRequestSiteAccess($request);
+
+                throw $e;
             }
             $response->headers->addCacheControlDirective('no-cache', true);
             $response->setPrivate();
@@ -156,6 +168,23 @@ class PreviewController
             $this->previewHelper->restoreConfigScope();
             $this->previewHelper->setPreviewActive(false);
         }
+    }
+
+    /**
+     * HttpKernel finishes a sub-request only when it throws an \Exception, so for an \Error
+     * SiteAccessRestoreListener never puts the previewed request's SiteAccess back.
+     */
+    private function restoreRequestSiteAccess(Request $request): void
+    {
+        $siteAccess = $request->attributes->get('siteaccess');
+        if ($this->eventDispatcher === null || !$siteAccess instanceof SiteAccess) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(
+            new PostSiteAccessMatchEvent($siteAccess, $request, HttpKernelInterface::SUB_REQUEST),
+            MVCEvents::SITEACCESS
+        );
     }
 
     /**
