@@ -59984,12 +59984,6 @@ parameters:
 			path: tests/lib/Persistence/Legacy/Bookmark/Gateway/DoctrineDatabaseTest.php
 
 		-
-			message: '#^Method Ibexa\\Tests\\Core\\Persistence\\Legacy\\Bookmark\\Gateway\\DoctrineDatabaseTest\:\:testLocationSwapped\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: tests/lib/Persistence/Legacy/Bookmark/Gateway/DoctrineDatabaseTest.php
-
-		-
 			message: '#^Method Ibexa\\Tests\\Core\\Persistence\\Legacy\\Bookmark\\HandlerTest\:\:testCreate\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1

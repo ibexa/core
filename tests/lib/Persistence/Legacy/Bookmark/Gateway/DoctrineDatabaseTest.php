@@ -130,24 +130,20 @@ class DoctrineDatabaseTest extends TestCase
         ];
     }
 
-    public function testLocationSwapped()
+    public function testLocationSwapped(): void
     {
-        $bookmark1Id = 3;
-        $bookmark2Id = 4;
+        $gateway = $this->getGateway();
+        // User 14 bookmarked both Locations in the fixture
+        $onlySecondLocationId = $gateway->insertBookmark(new Bookmark(['userId' => 21, 'locationId' => 13, 'name' => '']));
+        $onlyFirstLocationId = $gateway->insertBookmark(new Bookmark(['userId' => 20, 'locationId' => 12, 'name' => '']));
 
-        $bookmark1BeforeSwap = $this->loadBookmark($bookmark1Id);
-        $bookmark2BeforeSwap = $this->loadBookmark($bookmark2Id);
+        $gateway->locationSwapped(12, 13);
 
-        $this->getGateway()->locationSwapped(
-            (int) $bookmark1BeforeSwap['node_id'],
-            (int) $bookmark2BeforeSwap['node_id']
-        );
-
-        $bookmark1AfterSwap = $this->loadBookmark($bookmark1Id);
-        $bookmark2AfterSwap = $this->loadBookmark($bookmark2Id);
-
-        $this->assertEquals($bookmark1BeforeSwap['node_id'], $bookmark2AfterSwap['node_id']);
-        $this->assertEquals($bookmark2BeforeSwap['node_id'], $bookmark1AfterSwap['node_id']);
+        self::assertSame(12, $this->loadBookmarkedLocationId(3));
+        self::assertSame(13, $this->loadBookmarkedLocationId(4));
+        self::assertSame(13, $this->loadBookmarkedLocationId($onlyFirstLocationId));
+        self::assertSame(12, $this->loadBookmarkedLocationId($onlySecondLocationId));
+        self::assertSame(5, $this->loadBookmarkedLocationId(self::EXISTING_BOOKMARK_ID));
     }
 
     /**
@@ -158,6 +154,11 @@ class DoctrineDatabaseTest extends TestCase
     protected function getGateway(): Gateway
     {
         return new DoctrineDatabase($this->getDatabaseConnection());
+    }
+
+    private function loadBookmarkedLocationId(int $bookmarkId): int
+    {
+        return (int)$this->loadBookmark($bookmarkId)['node_id'];
     }
 
     private function loadBookmark(int $id): array
