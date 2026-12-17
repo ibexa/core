@@ -105,7 +105,7 @@ tables:
             ezcontentbrowsebookmark_location: { fields: [node_id] }
             ezcontentbrowsebookmark_user: { fields: [user_id] }
         uniqueConstraints:
-            ezcontentbrowsebookmark_user_location: { fields: [user_id, node_id] }
+            ezcontentbrowsebookmark_user_location_uidx: { fields: [user_id, node_id] }
         id:
             id: { type: integer, nullable: false, options: { autoincrement: true } }
         fields:

@@ -7,4 +7,4 @@ WHERE id NOT IN (
 -- ibexa:sql-statement-separator
 DROP INDEX IF EXISTS ezcontentbrowsebookmark_user_location;
 -- ibexa:sql-statement-separator
-CREATE UNIQUE INDEX ezcontentbrowsebookmark_user_location ON ezcontentbrowsebookmark (user_id, node_id);
+CREATE UNIQUE INDEX ezcontentbrowsebookmark_user_location_uidx ON ezcontentbrowsebookmark (user_id, node_id);
