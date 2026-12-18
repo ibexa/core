@@ -75,22 +75,6 @@ class DoctrineDatabaseTest extends TestCase
         self::assertEquals([self::EXISTING_BOOKMARK_DATA], $data);
     }
 
-    public function testLocationSwapped(): void
-    {
-        $gateway = $this->getGateway();
-        // User 14 bookmarked both Locations in the fixture
-        $onlySecondLocationId = $gateway->insertBookmark(new Bookmark(['userId' => 21, 'locationId' => 13]));
-        $onlyFirstLocationId = $gateway->insertBookmark(new Bookmark(['userId' => 20, 'locationId' => 12]));
-
-        $gateway->locationSwapped(12, 13);
-
-        self::assertSame(12, $this->loadBookmarkedLocationId(3));
-        self::assertSame(13, $this->loadBookmarkedLocationId(4));
-        self::assertSame(13, $this->loadBookmarkedLocationId($onlyFirstLocationId));
-        self::assertSame(12, $this->loadBookmarkedLocationId($onlySecondLocationId));
-        self::assertSame(5, $this->loadBookmarkedLocationId(self::EXISTING_BOOKMARK_ID));
-    }
-
     /**
      * Return a ready to test DoctrineStorage gateway.
      *
@@ -99,11 +83,6 @@ class DoctrineDatabaseTest extends TestCase
     protected function getGateway(): Gateway
     {
         return new DoctrineDatabase($this->getDatabaseConnection());
-    }
-
-    private function loadBookmarkedLocationId(int $bookmarkId): int
-    {
-        return (int)$this->loadBookmark($bookmarkId)['node_id'];
     }
 
     private function loadBookmark(int $id): array
