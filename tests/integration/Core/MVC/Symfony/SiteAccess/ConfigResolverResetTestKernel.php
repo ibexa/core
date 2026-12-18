@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Ibexa\Tests\Integration\Core\MVC\Symfony\SiteAccess;
 
+use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
 use Ibexa\Contracts\Core\Test\IbexaTestKernel;
 use Ibexa\Core\Helper\ContentPreviewHelper;
 use Ibexa\Core\Helper\PreviewLocationProvider;
@@ -18,6 +19,7 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Two SiteAccesses, each in its own group, with a different `languages` setting each (SiteAccess scope)
@@ -55,6 +57,8 @@ final class ConfigResolverResetTestKernel extends IbexaTestKernel
         yield 'http_kernel' => HttpKernelInterface::class;
         yield 'request_stack' => RequestStack::class;
         yield 'event_dispatcher' => EventDispatcherInterface::class;
+        yield 'services_resetter' => ResetInterface::class;
+        yield 'ibexa.config.resolver' => ConfigResolverInterface::class;
     }
 
     public function registerContainerConfiguration(LoaderInterface $loader): void
