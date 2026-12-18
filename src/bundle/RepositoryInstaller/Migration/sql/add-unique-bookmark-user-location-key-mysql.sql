@@ -5,5 +5,5 @@ INNER JOIN ezcontentbrowsebookmark newer ON newer.user_id = older.user_id
     AND newer.id > older.id;
 -- ibexa:sql-statement-separator
 ALTER TABLE ezcontentbrowsebookmark
-    DROP INDEX ezcontentbrowsebookmark_user_location,
-    ADD UNIQUE INDEX ezcontentbrowsebookmark_user_location_uidx (user_id, node_id);
+    ADD UNIQUE INDEX ezcontentbrowsebookmark_user_location_uidx (user_id, node_id),
+    DROP INDEX ezcontentbrowsebookmark_user_location;
