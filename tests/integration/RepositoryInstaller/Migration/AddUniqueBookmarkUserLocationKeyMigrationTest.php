@@ -13,13 +13,14 @@ use Doctrine\DBAL\Schema\Index;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\Query\Query;
 use Ibexa\Bundle\RepositoryInstaller\Migration\AddUniqueBookmarkUserLocationKeyMigration;
+use Ibexa\Bundle\RepositoryInstaller\Migration\AddUniqueContentBookmarkUserLocationKeyMigration;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\AbstractSqlMigration;
 use Ibexa\Contracts\DoctrineMigrations\Migrations\MigrationRunContext;
 use Ibexa\Tests\Integration\Core\Repository\BaseTestCase;
 use Psr\Log\NullLogger;
 
 /**
- * Runs the migration's SQL on the database the suite uses (DATABASE_URL), so every platform's script is
+ * Runs the migrations' SQL on the database the suite uses (DATABASE_URL), so every platform's script is
  * tested on duplicates.
  *
  * MySQL commits each DDL statement on its own, so the table is put back in its pre-migration state by the
@@ -27,6 +28,7 @@ use Psr\Log\NullLogger;
  * so a minimal one is created for it and dropped afterwards.
  *
  * @covers \Ibexa\Bundle\RepositoryInstaller\Migration\AddUniqueBookmarkUserLocationKeyMigration
+ * @covers \Ibexa\Bundle\RepositoryInstaller\Migration\AddUniqueContentBookmarkUserLocationKeyMigration
  */
 final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
 {
@@ -74,6 +76,13 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
             'ezcontentbrowsebookmark',
             'ezcontentbrowsebookmark_user_location',
             'ezcontentbrowsebookmark_user_location_uidx',
+        ];
+
+        yield '5.0 table' => [
+            AddUniqueContentBookmarkUserLocationKeyMigration::class,
+            'ibexa_content_bookmark',
+            'ibexa_content_bookmark_user_location',
+            'ibexa_content_bookmark_user_location_uidx',
         ];
     }
 
