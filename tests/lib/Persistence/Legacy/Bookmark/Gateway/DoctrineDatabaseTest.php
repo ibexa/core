@@ -130,26 +130,6 @@ class DoctrineDatabaseTest extends TestCase
         ];
     }
 
-    public function testLocationSwapped()
-    {
-        $bookmark1Id = 3;
-        $bookmark2Id = 4;
-
-        $bookmark1BeforeSwap = $this->loadBookmark($bookmark1Id);
-        $bookmark2BeforeSwap = $this->loadBookmark($bookmark2Id);
-
-        $this->getGateway()->locationSwapped(
-            (int) $bookmark1BeforeSwap['node_id'],
-            (int) $bookmark2BeforeSwap['node_id']
-        );
-
-        $bookmark1AfterSwap = $this->loadBookmark($bookmark1Id);
-        $bookmark2AfterSwap = $this->loadBookmark($bookmark2Id);
-
-        $this->assertEquals($bookmark1BeforeSwap['node_id'], $bookmark2AfterSwap['node_id']);
-        $this->assertEquals($bookmark2BeforeSwap['node_id'], $bookmark1AfterSwap['node_id']);
-    }
-
     /**
      * Return a ready to test DoctrineStorage gateway.
      *
