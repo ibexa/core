@@ -82,8 +82,7 @@ final class SiteAccessServiceResetTest extends IbexaKernelTestCase
 
     private function resetServices(): void
     {
-        $servicesResetter = self::getServiceByClassName(ResetInterface::class, 'services_resetter');
-        $servicesResetter->reset();
+        self::getServiceByClassName(ResetInterface::class, 'services_resetter')->reset();
     }
 
     private function getEventDispatcher(): EventDispatcherInterface
