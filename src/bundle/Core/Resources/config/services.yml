@@ -1,6 +1,7 @@
 imports:
     - { resource: commands.yml }
     - { resource: embeddings.yaml }
+    - { resource: maintenance_mode.yaml }
 
 parameters:
     ibexa.site_access.default.name: default
