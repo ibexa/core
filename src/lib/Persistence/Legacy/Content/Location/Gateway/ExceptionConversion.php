@@ -137,6 +137,15 @@ final class ExceptionConversion extends Gateway
         }
     }
 
+    public function loadSubtreeRelationDestinationIds(string $path): array
+    {
+        try {
+            return $this->innerGateway->loadSubtreeRelationDestinationIds($path);
+        } catch (DBALException | PDOException $e) {
+            throw DatabaseException::wrap($e);
+        }
+    }
+
     public function getChildren(int $locationId): array
     {
         try {

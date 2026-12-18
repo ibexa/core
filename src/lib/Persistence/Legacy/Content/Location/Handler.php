@@ -357,6 +357,11 @@ class Handler implements BaseLocationHandler
         return $this->locationGateway->getSubtreeSize($path);
     }
 
+    public function loadSubtreeRelationDestinationIds(string $path): array
+    {
+        return $this->locationGateway->loadSubtreeRelationDestinationIds($path);
+    }
+
     /**
      * Retrieves section ID of the location's content.
      *

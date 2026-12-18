@@ -12,6 +12,7 @@ use Ibexa\Contracts\Core\Persistence\Content;
 use Ibexa\Contracts\Core\Persistence\Content\ContentInfo;
 use Ibexa\Contracts\Core\Persistence\Content\CreateStruct;
 use Ibexa\Contracts\Core\Persistence\Content\Handler as ContentHandlerInterface;
+use Ibexa\Contracts\Core\Persistence\Content\Location;
 use Ibexa\Contracts\Core\Persistence\Content\MetadataUpdateStruct;
 use Ibexa\Contracts\Core\Persistence\Content\Relation;
 use Ibexa\Contracts\Core\Persistence\Content\Relation\CreateStruct as RelationCreateStruct;
@@ -24,6 +25,8 @@ use Ibexa\Contracts\Core\Repository\Values\Content\Relation as APIRelation;
  */
 class ContentHandler extends AbstractInMemoryPersistenceHandler implements ContentHandlerInterface
 {
+    use ReverseRelationsTagsTrait;
+
     private const CONTENT_IDENTIFIER = 'content';
     private const LOCATION_IDENTIFIER = 'location';
     private const LOCATION_PATH_IDENTIFIER = 'location_path';
@@ -38,7 +41,6 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
     private const CONTENT_RELATIONS_LIST_IDENTIFIER = 'content_relations_list';
     private const CONTENT_RELATIONS_LIST_WITH_VERSION_TYPE_IDENTIFIER = 'content_relations_list_with_by_version_type_suffix';
     private const CONTENT_REVERSE_RELATIONS_COUNT_IDENTIFIER = 'content_reverse_relations_count';
-    private const CONTENT_REVERSE_RELATIONS_IDENTIFIER = 'content_reverse_relations';
     private const RELATION_IDENTIFIER = 'relation';
 
     public const ALL_TRANSLATIONS_KEY = '0';
@@ -405,8 +407,8 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
             $contentId,
             APIRelation::FIELD | APIRelation::ASSET
         );
-        // The content items it references lose a reverse relation
-        $destinationTags = $this->getReverseRelationsTags($this->loadAllRelations($contentId));
+        // The content items referenced by the deleted one and by its descendants lose a reverse relation
+        $destinationTags = $this->getReverseRelationsTags($this->loadDestinationIdsOfContentWithDescendants($contentId));
 
         $return = $this->persistenceHandler->contentHandler()->deleteContent($contentId);
 
@@ -706,7 +708,7 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
         $cacheItem->set($reverseRelationsCount);
         $tags = [
             $this->cacheIdentifierGenerator->generateTag(self::CONTENT_IDENTIFIER, [$destinationContentId]),
-            $this->cacheIdentifierGenerator->generateTag(self::CONTENT_REVERSE_RELATIONS_IDENTIFIER, [$destinationContentId]),
+            ...$this->getReverseRelationsTags([$destinationContentId]),
         ];
 
         $cacheItem->tag($tags);
@@ -771,7 +773,7 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
         $content = $this->persistenceHandler->contentHandler()->publish($contentId, $versionNo, $struct);
         $this->cache->invalidateTags(array_values(array_unique(array_merge(
             [$this->cacheIdentifierGenerator->generateTag(self::CONTENT_IDENTIFIER, [$contentId])],
-            $this->getReverseRelationsTags($relations)
+            $this->getReverseRelationsTags(array_column($relations, 'destinationContentId'))
         ))));
 
         return $content;
@@ -843,21 +845,23 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
     }
 
     /**
-     * Returns the tags of the cached reverse relation counts of the destination content items of the given relations.
+     * Returns the IDs of the content items referenced by the given one and by all content items located below it.
      *
-     * @param Relation[] $relations
-     *
-     * @return list<string>
+     * @return int[]
      */
-    private function getReverseRelationsTags(array $relations): array
+    private function loadDestinationIdsOfContentWithDescendants(int $contentId): array
     {
-        return array_values(array_unique(array_map(
-            fn (Relation $relation): string => $this->cacheIdentifierGenerator->generateTag(
-                self::CONTENT_REVERSE_RELATIONS_IDENTIFIER,
-                [$relation->destinationContentId]
-            ),
-            $relations
-        )));
+        $locationHandler = $this->persistenceHandler->locationHandler();
+        $locations = $locationHandler->loadLocationsByContent($contentId);
+        if (empty($locations)) {
+            // a content item can be published without a location
+            return array_column($this->loadAllRelations($contentId), 'destinationContentId');
+        }
+
+        return array_merge(...array_map(
+            static fn (Location $location): array => $locationHandler->loadSubtreeRelationDestinationIds($location->pathString),
+            array_values($locations)
+        ));
     }
 
     /**
