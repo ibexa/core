@@ -54,6 +54,7 @@
       <exclude>tests/integration/Core/MVC/Symfony/SiteAccess/RouterResetTest.php</exclude>
       <exclude>tests/integration/Core/MVC/Symfony/SiteAccess/SiteAccessServiceResetTest.php</exclude>
       <exclude>tests/integration/Core/MVC/Symfony/SiteAccess/ConfigResolverResetTest.php</exclude>
+      <exclude>tests/integration/Core/MVC/Symfony/Controller/Content/PreviewControllerScopeRestoreTest.php</exclude>
       <exclude>tests/integration/Core/TranslationTest.php</exclude>
     </testsuite>
   </testsuites>

@@ -105,6 +105,8 @@ final class PreviewControllerTest extends TestCase
             ->willThrowException(new UnauthorizedException('foo', 'bar'))
         ;
 
+        $this->expectPreviewEnded();
+
         $controller->previewContentAction(new Request(), $contentId, $versionNo, $lang, 'test');
     }
 
@@ -134,6 +136,8 @@ final class PreviewControllerTest extends TestCase
         $this->authorizationChecker->method('isGranted')->willReturn(false);
 
         $this->expectException(AccessDeniedException::class);
+
+        $this->expectPreviewEnded();
 
         $controller->previewContentAction(new Request(), $contentId, $versionNo, $lang, 'test');
     }
@@ -170,6 +174,8 @@ final class PreviewControllerTest extends TestCase
             ->expects($this->once())
             ->method('warning')
             ->with('Location (42) not found or not available in requested language (eng-GB) when loading the preview page');
+
+        $this->expectPreviewEnded();
 
         $controller->previewContentAction(new Request(), $contentId, $versionNo, $lang, 'test');
     }
@@ -296,6 +302,26 @@ final class PreviewControllerTest extends TestCase
         );
     }
 
+    private function expectPreviewEnded(): void
+    {
+        $matcher = $this->exactly(2);
+        $this->previewHelper
+            ->expects($matcher)
+            ->method('setPreviewActive')->willReturnCallback(static function (...$parameters) use ($matcher): void {
+                if ($matcher->numberOfInvocations() === 1) {
+                    self::assertTrue($parameters[0]);
+                }
+                if ($matcher->numberOfInvocations() === 2) {
+                    self::assertFalse($parameters[0]);
+                }
+            })
+        ;
+        $this->previewHelper
+            ->expects($this->once())
+            ->method('restoreConfigScope')
+        ;
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -334,18 +360,7 @@ final class PreviewControllerTest extends TestCase
         SiteAccess $originalSiteAccess,
         ?SiteAccess $previewSiteAccess = null
     ): void {
-        $matcher = $this->exactly(2);
-        $this->previewHelper
-            ->expects($matcher)
-            ->method('setPreviewActive')->willReturnCallback(static function (...$parameters) use ($matcher): void {
-                if ($matcher->numberOfInvocations() === 1) {
-                    self::assertTrue($parameters[0]);
-                }
-                if ($matcher->numberOfInvocations() === 2) {
-                    self::assertFalse($parameters[0]);
-                }
-            })
-        ;
+        $this->expectPreviewEnded();
 
         $this->previewHelper
             ->expects($this->once())
@@ -371,10 +386,5 @@ final class PreviewControllerTest extends TestCase
                 ->willReturn($previewSiteAccess)
             ;
         }
-
-        $this->previewHelper
-            ->expects($this->once())
-            ->method('restoreConfigScope')
-        ;
     }
 }
