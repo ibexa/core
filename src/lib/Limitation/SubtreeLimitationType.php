@@ -10,6 +10,7 @@ namespace Ibexa\Core\Limitation;
 use Ibexa\Contracts\Core\Limitation\Target\Version;
 use Ibexa\Contracts\Core\Limitation\Type as SPILimitationTypeInterface;
 use Ibexa\Contracts\Core\Persistence\Content\Location as SPILocation;
+use Ibexa\Contracts\Core\Persistence\Handler as SPIPersistenceHandler;
 use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException as APINotFoundException;
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
@@ -33,6 +34,16 @@ use Ibexa\Core\Repository\Values\Content\Query\Criterion\PermissionSubtree;
  */
 class SubtreeLimitationType extends AbstractPersistenceLimitationType implements SPILimitationTypeInterface
 {
+    private LimitationValueValidator $limitationValueValidator;
+
+    public function __construct(
+        SPIPersistenceHandler $persistence,
+        LimitationValueValidator $limitationValueValidator
+    ) {
+        parent::__construct($persistence);
+        $this->limitationValueValidator = $limitationValueValidator;
+    }
+
     /**
      * Accepts a Limitation value and checks for structural validity.
      *
@@ -75,14 +86,7 @@ class SubtreeLimitationType extends AbstractPersistenceLimitationType implements
                 $subtreeRootLocationId = end($pathArray);
                 $spiLocation = $this->persistence->locationHandler()->load($subtreeRootLocationId);
             } catch (APINotFoundException $e) {
-                $validationErrors[] = new ValidationError(
-                    "limitationValues[%key%] => '%value%' does not exist in the backend",
-                    null,
-                    [
-                        '%value%' => $path,
-                        '%key%' => $key,
-                    ]
-                );
+                $validationErrors[] = $this->limitationValueValidator->createValueNotFoundError($key, $path);
 
                 continue;
             }

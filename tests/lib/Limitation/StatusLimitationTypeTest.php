@@ -16,6 +16,8 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\StatusLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
+use Ibexa\Core\FieldType\ValidationError;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Limitation\StatusLimitationType;
 use Ibexa\Core\Repository\Values\Content\VersionInfo;
 use Ibexa\Core\Repository\Values\User\User;
@@ -30,7 +32,7 @@ class StatusLimitationTypeTest extends Base
      */
     public function testConstruct()
     {
-        return new StatusLimitationType();
+        return new StatusLimitationType(new LimitationValueValidator());
     }
 
     /**
@@ -168,6 +170,24 @@ class StatusLimitationTypeTest extends Base
     ) {
         $validationErrors = $limitationType->validate($limitation);
         self::assertCount($errorCount, $validationErrors);
+    }
+
+    public function testValidateErrorMessage(): void
+    {
+        $limitationType = new StatusLimitationType(new LimitationValueValidator());
+
+        self::assertEquals(
+            [
+                new ValidationError(
+                    "limitationValues[%key%] => '%value%' does not exist in the backend",
+                    null,
+                    ['%value%' => 100, '%key%' => 1]
+                ),
+            ],
+            $limitationType->validate(
+                new StatusLimitation(['limitationValues' => [SPIVersionInfo::STATUS_PUBLISHED, 100]])
+            )
+        );
     }
 
     /**
