@@ -23,6 +23,7 @@ use Ibexa\Core\MVC\Symfony\SiteAccess\Router;
 use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessService;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Loads the same fixture set {@see IbexaTestKernel} (the package-internal
@@ -67,6 +68,13 @@ final class TestKernel extends BaseIbexaTestKernel
         yield Router::class;
         yield SiteAccessService::class;
         yield ContentPreviewHelper::class;
+    }
+
+    protected static function getExposedServicesById(): iterable
+    {
+        yield from parent::getExposedServicesById();
+
+        yield 'event_dispatcher' => EventDispatcherInterface::class;
     }
 
     public function getFixtures(): iterable

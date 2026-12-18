@@ -89,9 +89,6 @@ final class SiteAccessServiceResetTest extends IbexaKernelTestCase
 
     private function getEventDispatcher(): EventDispatcherInterface
     {
-        $eventDispatcher = self::getContainer()->get('event_dispatcher');
-        self::assertInstanceOf(EventDispatcherInterface::class, $eventDispatcher);
-
-        return $eventDispatcher;
+        return self::getServiceByClassName(EventDispatcherInterface::class, 'event_dispatcher');
     }
 }
