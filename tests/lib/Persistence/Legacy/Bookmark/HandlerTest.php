@@ -73,7 +73,7 @@ class HandlerTest extends TestCase
         $bookmark = new Bookmark(['locationId' => 54, 'userId' => 87]);
         $failure = DatabaseException::wrap(new RuntimeException('Connection lost'));
 
-        $mapper = $this->createStub(Mapper::class);
+        $mapper = self::createStub(Mapper::class);
         $mapper->method('createBookmarkFromCreateStruct')->willReturnMap([[$createStruct, $bookmark]]);
 
         $this->gateway
