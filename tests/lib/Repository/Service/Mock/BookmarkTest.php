@@ -18,6 +18,7 @@ use Ibexa\Contracts\Core\Repository\LocationService;
 use Ibexa\Contracts\Core\Repository\PermissionResolver;
 use Ibexa\Contracts\Core\Repository\Values\Content\ContentInfo;
 use Ibexa\Contracts\Core\Repository\Values\Content\LocationList;
+use Ibexa\Core\Base\Exceptions\BadStateException;
 use Ibexa\Core\Repository\BookmarkService;
 use Ibexa\Core\Repository\Values\Content\Location;
 use Ibexa\Core\Repository\Values\User\UserReference;
@@ -103,6 +104,36 @@ class BookmarkTest extends BaseServiceMockTest
         $this->assertTransactionIsNotStarted(function () {
             $this->bookmarkHandler->expects($this->never())->method('create');
         });
+
+        $this->createBookmarkService()->createBookmark($location);
+    }
+
+    /**
+     * Another request bookmarks the same Location between the check and the insert.
+     *
+     * @covers \Ibexa\Contracts\Core\Repository\BookmarkService::createBookmark
+     */
+    public function testCreateBookmarkThrowsInvalidArgumentExceptionOnConcurrentCreate(): void
+    {
+        $location = $this->createLocation(self::LOCATION_ID);
+
+        $this->assertLocationIsLoaded($location);
+
+        $this->bookmarkHandler
+            ->expects(self::once())
+            ->method('loadByUserIdAndLocationId')
+            ->with(self::CURRENT_USER_ID, [self::LOCATION_ID])
+            ->willReturn([]);
+
+        $this->assertTransactionIsRollback(function (): void {
+            $this->bookmarkHandler
+                ->expects(self::once())
+                ->method('create')
+                ->willThrowException(new BadStateException('$createStruct', 'The user has already bookmarked the Location.'));
+        });
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Location is already bookmarked.');
 
         $this->createBookmarkService()->createBookmark($location);
     }

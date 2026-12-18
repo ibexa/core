@@ -171,12 +171,30 @@ class DoctrineDatabase extends Gateway
         int $location2Id
     ): void {
         $query = $this->connection->createQueryBuilder();
+        $expr = $query->expr();
+
+        $usersOfBothLocationsQuery = $this->connection->createQueryBuilder();
+        $usersOfBothLocationsQuery
+            ->select(self::COLUMN_USER_ID)
+            ->from(self::TABLE_BOOKMARKS)
+            ->where($expr->in(self::COLUMN_LOCATION_ID, [':source_id', ':target_id']))
+            ->groupBy(self::COLUMN_USER_ID)
+            ->having('COUNT(DISTINCT ' . self::COLUMN_LOCATION_ID . ') > 1');
+
+        // Users who bookmarked both Locations keep both bookmarks, so their rows stay as they are: databases check
+        // the unique key row by row, and moving the first of their two rows would violate it.
+        // The wrapping select is needed as MySQL can't select directly from the table being updated.
         $query
             ->update(self::TABLE_BOOKMARKS)
             ->set(self::COLUMN_LOCATION_ID, '(CASE WHEN node_id = :source_id THEN :target_id ELSE :source_id END)')
-            ->where($query->expr()->or(
-                $query->expr()->eq(self::COLUMN_LOCATION_ID, ':source_id'),
-                $query->expr()->eq(self::COLUMN_LOCATION_ID, ':target_id')
+            ->where($expr->in(self::COLUMN_LOCATION_ID, [':source_id', ':target_id']))
+            ->andWhere($expr->notIn(
+                self::COLUMN_USER_ID,
+                sprintf(
+                    'SELECT %s FROM (%s) users_of_both_locations',
+                    self::COLUMN_USER_ID,
+                    $usersOfBothLocationsQuery->getSQL()
+                )
             ));
 
         $stmt = $this->connection->prepare($query->getSQL());

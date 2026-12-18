@@ -31,7 +31,7 @@ ALTER TABLE ibexa_content_bookmark RENAME INDEX ezcontentbrowsebookmark_location
 ALTER TABLE ibexa_content_bookmark RENAME INDEX ezcontentbrowsebookmark_user TO ibexa_content_bookmark_user;
 -- ibexa:sql-statement-separator
 ALTER TABLE ibexa_content_bookmark
-    RENAME INDEX ezcontentbrowsebookmark_user_location TO ibexa_content_bookmark_user_location;
+    RENAME INDEX ezcontentbrowsebookmark_user_location_uidx TO ibexa_content_bookmark_user_location_uidx;
 -- ibexa:sql-statement-separator
 ALTER TABLE ezcontentclass RENAME TO ibexa_content_type;
 -- ibexa:sql-statement-separator
