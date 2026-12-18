@@ -8,6 +8,7 @@
 namespace Ibexa\Bundle\IO;
 
 use DateTime;
+use Ibexa\Core\IO\Exception\BinaryFileNotFoundException;
 use Ibexa\Core\IO\IOServiceInterface;
 use Ibexa\Core\IO\Values\BinaryFile;
 use InvalidArgumentException;
@@ -32,6 +33,13 @@ class BinaryStreamResponse extends Response
     protected $offset;
 
     protected $maxlen;
+
+    /**
+     * Opened in prepare(), so a file missing in the storage is reported before any headers are sent.
+     *
+     * @var resource|null
+     */
+    private $inputStream;
 
     /**
      * Constructor.
@@ -68,7 +76,7 @@ class BinaryStreamResponse extends Response
     /**
      * Sets the file to stream.
      *
-     * @param \SplFileInfo|string $file The file to stream
+     * @param BinaryFile $file The file to stream
      * @param string $contentDisposition
      * @param bool $autoEtag
      * @param bool $autoLastModified
@@ -81,6 +89,7 @@ class BinaryStreamResponse extends Response
         $autoLastModified = true
     ) {
         $this->file = $file;
+        $this->inputStream = null;
 
         if ($autoLastModified) {
             $this->setAutoLastModified();
@@ -150,6 +159,11 @@ class BinaryStreamResponse extends Response
 
     /**
      * {@inheritdoc}
+     *
+     * Opens the file, so a file missing in the storage is reported here,
+     * before any headers are sent.
+     *
+     * @throws BinaryFileNotFoundException
      */
     public function prepare(Request $request)
     {
@@ -207,6 +221,10 @@ class BinaryStreamResponse extends Response
             }
         }
 
+        if ($this->inputStream === null && $this->isSuccessful()) {
+            $this->inputStream = $this->ioService->getFileInputStream($this->file);
+        }
+
         return $this;
     }
 
@@ -226,7 +244,8 @@ class BinaryStreamResponse extends Response
         }
 
         $out = fopen('php://output', 'wb');
-        $in = $this->ioService->getFileInputStream($this->file);
+        $in = $this->inputStream ?? $this->ioService->getFileInputStream($this->file);
+        $this->inputStream = null;
         stream_copy_to_stream($in, $out, $this->maxlen, $this->offset);
 
         fclose($out);
