@@ -18,6 +18,10 @@ services:
             $siteAccessNames: '%ibexa.site_access.list%'
             $siteAccessesByGroup: '%ibexa.site_access.groups%'
 
+    Ibexa\Core\MaintenanceMode\BypassTokenManager:
+        arguments:
+            $secret: '%kernel.secret%'
+
     Ibexa\Core\MaintenanceMode\RequestTypeResolver: ~
 
     Ibexa\Core\MaintenanceMode\Storage\LockFileStorage:
@@ -43,6 +47,7 @@ services:
             $fileStorage: '@Ibexa\Core\MaintenanceMode\Storage\LockFileStorage'
             $settingStorage: '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
             $targetResolver: '@Ibexa\Core\MaintenanceMode\TargetResolver'
+            $bypassTokenManager: '@Ibexa\Core\MaintenanceMode\BypassTokenManager'
             $clock: '@Ibexa\Core\MaintenanceMode\ClockInterface'
             $eventDispatcher: '@event_dispatcher'
 
@@ -58,11 +63,19 @@ services:
 
     Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer: ~
 
+    Ibexa\Core\MaintenanceMode\Controller\BypassController:
+        arguments:
+            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
+            $bypassTokenManager: '@Ibexa\Core\MaintenanceMode\BypassTokenManager'
+        tags:
+            - controller.service_arguments
+
     Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber:
         arguments:
             $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
             $configResolver: '@ibexa.config.resolver'
             $requestTypeResolver: '@Ibexa\Core\MaintenanceMode\RequestTypeResolver'
+            $bypassTokenManager: '@Ibexa\Core\MaintenanceMode\BypassTokenManager'
             $clock: '@Ibexa\Core\MaintenanceMode\ClockInterface'
             $renderers:
                 web: '@Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer'

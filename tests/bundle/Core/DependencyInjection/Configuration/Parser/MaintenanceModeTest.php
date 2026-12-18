@@ -43,6 +43,7 @@ final class MaintenanceModeTest extends AbstractParserTestCase
     {
         $this->load();
 
+        $this->assertConfigResolverParameterValue('maintenance_mode.allowed_ips', [], 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 503, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 3600, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.show_end_date', false, 'ibexa_demo_site');
@@ -63,6 +64,7 @@ final class MaintenanceModeTest extends AbstractParserTestCase
             'system' => [
                 'ibexa_demo_site' => [
                     'maintenance_mode' => [
+                        'allowed_ips' => ['203.0.113.0/24', '198.51.100.7'],
                         'response_code' => 502,
                         'retry_after' => 120,
                         'show_end_date' => true,
@@ -76,6 +78,7 @@ final class MaintenanceModeTest extends AbstractParserTestCase
             ],
         ]);
 
+        $this->assertConfigResolverParameterValue('maintenance_mode.allowed_ips', ['203.0.113.0/24', '198.51.100.7'], 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 502, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 120, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.show_end_date', true, 'ibexa_demo_site');
