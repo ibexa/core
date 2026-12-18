@@ -120,6 +120,7 @@ services:
             $configProcessor: '@Ibexa\Contracts\Core\SiteAccess\ConfigProcessor'
             $rootDir: "@=parameter('ibexa.io.nfs.adapter.config')['root']"
             $path: "@=parameter('ibexa.io.nfs.adapter.config')['path']"
+            $projectDir: "@=parameter('kernel.project_dir')"
 
     ibexa.core.io.default_url_decorator:
         alias: Ibexa\Core\IO\UrlDecorator\AbsolutePrefix

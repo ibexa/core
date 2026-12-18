@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Core\IO\Flysystem\PathPrefixer;
 
 use Ibexa\Contracts\Core\SiteAccess\ConfigProcessor;
+use Symfony\Component\Filesystem\Path;
 
 use const DIRECTORY_SEPARATOR;
 
@@ -23,16 +24,20 @@ final class DFSSiteAccessAwarePathPrefixer extends BaseSiteAccessAwarePathPrefix
 
     private string $path;
 
+    private string $projectDir;
+
     public function __construct(
         ConfigProcessor $configProcessor,
         string $rootDir,
         string $path,
+        string $projectDir,
         string $separator = DIRECTORY_SEPARATOR
     ) {
         parent::__construct($separator);
 
         $this->rootDir = $rootDir;
         $this->path = $path;
+        $this->projectDir = $projectDir;
         $this->configProcessor = $configProcessor;
     }
 
@@ -40,9 +45,18 @@ final class DFSSiteAccessAwarePathPrefixer extends BaseSiteAccessAwarePathPrefix
     {
         return sprintf(
             '%s%s%s',
-            rtrim($this->rootDir, $this->separator),
+            rtrim($this->getAbsoluteRootDir(), $this->separator),
             $this->separator,
             $this->configProcessor->processSettingValue($this->path)
         );
+    }
+
+    /**
+     * The root directory can come from an environment variable, so it's resolved at runtime: an absolute path
+     * (e.g. an NFS mount point) is kept, a relative one is resolved against the project directory.
+     */
+    private function getAbsoluteRootDir(): string
+    {
+        return Path::makeAbsolute($this->rootDir, $this->projectDir);
     }
 }
