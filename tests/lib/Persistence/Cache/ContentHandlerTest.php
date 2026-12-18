@@ -56,7 +56,6 @@ class ContentHandlerTest extends AbstractInMemoryCacheHandlerTest
             ['removeRelation', [66, APIRelation::COMMON, 2], [['content', [2], false], ['relation', [66], false]], null, ['c-2', 're-66']],
             ['loadRelations', [2, 1, 3]],
             ['loadReverseRelations', [2, 3]],
-            ['publish', [2, 3, new MetadataUpdateStruct()], [['content', [2], false]], null, ['c-2']],
             [
                 'listVersions',
                 [2, 1],
@@ -143,8 +142,9 @@ class ContentHandlerTest extends AbstractInMemoryCacheHandlerTest
                 'ibx-crrc-2-t-',
                 [
                     ['content', [2], false],
+                    ['content_reverse_relations', [2], false],
                 ],
-                ['c-2'],
+                ['c-2', 'crr-2'],
                 [
                     ['content_reverse_relations_count', [2, null], true],
                 ],
@@ -157,8 +157,9 @@ class ContentHandlerTest extends AbstractInMemoryCacheHandlerTest
                 'ibx-crrc-2-t-8',
                 [
                     ['content', [2], false],
+                    ['content_reverse_relations', [2], false],
                 ],
-                ['c-2'],
+                ['c-2', 'crr-2'],
                 [
                     ['content_reverse_relations_count', [2, 8], true],
                 ],
@@ -446,9 +447,21 @@ class ContentHandlerTest extends AbstractInMemoryCacheHandlerTest
 
         $innerHandlerMock = $this->createMock(SPIContentHandler::class);
         $this->persistenceHandlerMock
-            ->expects($this->exactly(2))
+            ->expects($this->exactly(4))
             ->method('contentHandler')
             ->willReturn($innerHandlerMock);
+
+        $innerHandlerMock
+            ->expects($this->once())
+            ->method('countRelations')
+            ->with(2, null)
+            ->willReturn(1);
+
+        $innerHandlerMock
+            ->expects($this->once())
+            ->method('loadRelationList')
+            ->with(2, 1, 0, null)
+            ->willReturn([new SPIRelation(['destinationContentId' => 7])]);
 
         $innerHandlerMock
             ->expects($this->once())
@@ -471,21 +484,88 @@ class ContentHandlerTest extends AbstractInMemoryCacheHandlerTest
             ->method('deleteItem');
 
         $this->cacheIdentifierGeneratorMock
-            ->expects($this->exactly(2))
+            ->expects($this->exactly(3))
             ->method('generateTag')
             ->withConsecutive(
+                ['content_reverse_relations', [7], false],
                 ['content', [42], false],
                 ['content', [2], false]
             )
-            ->willReturnOnConsecutiveCalls('c-42', 'c-2');
+            ->willReturnOnConsecutiveCalls('crr-7', 'c-42', 'c-2');
 
         $this->cacheMock
             ->expects($this->once())
             ->method('invalidateTags')
-            ->with(['c-42', 'c-2']);
+            ->with(['c-42', 'c-2', 'crr-7']);
 
         $handler = $this->persistenceCacheHandler->contentHandler();
         $handler->deleteContent(2);
+    }
+
+    public function testPublishInvalidatesReverseRelationCountsOfReferencedContent(): void
+    {
+        $this->loggerMock->expects($this->once())->method('logCall');
+
+        $innerHandlerMock = $this->createMock(SPIContentHandler::class);
+        $this->persistenceHandlerMock
+            ->expects($this->exactly(5))
+            ->method('contentHandler')
+            ->willReturn($innerHandlerMock);
+
+        $this->cacheIdentifierGeneratorMock
+            ->expects($this->once())
+            ->method('generateKey')
+            ->with('content_info', [], true)
+            ->willReturn('ibx-ci');
+
+        $this->inMemoryMock
+            ->expects($this->once())
+            ->method('get')
+            ->with('ibx-ci-2')
+            ->willReturn(new ContentInfo(['id' => 2, 'currentVersionNo' => 2]));
+
+        $innerHandlerMock
+            ->expects($this->exactly(2))
+            ->method('countRelations')
+            ->willReturnMap([
+                [2, 3, null, 2],
+                [2, 2, null, 1],
+            ]);
+
+        $innerHandlerMock
+            ->expects($this->exactly(2))
+            ->method('loadRelationList')
+            ->willReturnMap([
+                [2, 2, 0, 3, null, [
+                    new SPIRelation(['destinationContentId' => 5]),
+                    new SPIRelation(['destinationContentId' => 6]),
+                ]],
+                [2, 1, 0, 2, null, [new SPIRelation(['destinationContentId' => 5])]],
+            ]);
+
+        $metadataUpdateStruct = new MetadataUpdateStruct();
+        $content = new Content();
+        $innerHandlerMock
+            ->expects($this->once())
+            ->method('publish')
+            ->with(2, 3, $metadataUpdateStruct)
+            ->willReturn($content);
+
+        $this->cacheIdentifierGeneratorMock
+            ->expects($this->exactly(4))
+            ->method('generateTag')
+            ->willReturnMap([
+                ['content', [2], false, 'c-2'],
+                ['content_reverse_relations', [5], false, 'crr-5'],
+                ['content_reverse_relations', [6], false, 'crr-6'],
+            ]);
+
+        $this->cacheMock
+            ->expects($this->once())
+            ->method('invalidateTags')
+            ->with(['c-2', 'crr-5', 'crr-6']);
+
+        self::assertSame($content, $this->persistenceCacheHandler->contentHandler()->publish(2, 3, $metadataUpdateStruct));
     }
 }
 

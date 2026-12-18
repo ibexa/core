@@ -33,6 +33,7 @@ parameters:
         content_type_list_by_group: 'ctlbg-%s'
         content_relation: 'cr-%s'
         content_relations_list: 'crl-%s'
+        content_reverse_relations: 'crr-%s'
         image_variation: 'ig'
         image_variation_name: 'ign-%s'
         image_variation_siteaccess: 'igs-%s'
