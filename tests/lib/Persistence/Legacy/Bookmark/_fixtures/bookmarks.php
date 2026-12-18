@@ -163,20 +163,6 @@ return [
             'password_hash' => 'publish',
             'password_hash_type' => '5',
         ],
-        1 => [
-            'contentobject_id' => '20',
-            'email' => 'editor@example.com',
-            'login' => 'editor',
-            'password_hash' => 'publish',
-            'password_hash_type' => '5',
-        ],
-        2 => [
-            'contentobject_id' => '21',
-            'email' => 'reviewer@example.com',
-            'login' => 'reviewer',
-            'password_hash' => 'publish',
-            'password_hash_type' => '5',
-        ],
     ],
     DoctrineDatabase::TABLE_BOOKMARKS => [
         0 => [

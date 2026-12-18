@@ -73,11 +73,8 @@ class HandlerTest extends TestCase
         $bookmark = new Bookmark(['locationId' => 54, 'userId' => 87]);
         $failure = DatabaseException::wrap(new RuntimeException('Connection lost'));
 
-        $this->mapper
-            ->expects(self::once())
-            ->method('createBookmarkFromCreateStruct')
-            ->with($createStruct)
-            ->willReturn($bookmark);
+        $mapper = $this->createStub(Mapper::class);
+        $mapper->method('createBookmarkFromCreateStruct')->willReturnMap([[$createStruct, $bookmark]]);
 
         $this->gateway
             ->expects(self::once())
@@ -87,7 +84,7 @@ class HandlerTest extends TestCase
 
         $this->expectExceptionObject($failure);
 
-        $this->handler->create($createStruct);
+        (new Handler($this->gateway, $mapper))->create($createStruct);
     }
 
     public function testDelete()
