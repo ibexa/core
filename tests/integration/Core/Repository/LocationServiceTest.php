@@ -1926,6 +1926,67 @@ class LocationServiceTest extends BaseTestCase
     }
 
     /**
+     * A user who bookmarked both swapped Locations keeps both bookmarks, while the bookmarks of users who
+     * bookmarked only one of them are swapped.
+     */
+    public function testBookmarksOfBothSwappedLocationsAreKeptAfterSwapLocation(): void
+    {
+        $repository = $this->getRepository();
+        $locationService = $repository->getLocationService();
+        $bookmarkService = $repository->getBookmarkService();
+        $permissionResolver = $repository->getPermissionResolver();
+        $userService = $repository->getUserService();
+
+        $mediaLocation = $locationService->loadLocation($this->generateId('location', 43));
+        $demoDesignLocation = $locationService->loadLocation($this->generateId('location', 56));
+        $contactUsLocation = $locationService->loadLocation($this->generateId('location', 60));
+
+        $administrators = $userService->loadUserGroup($this->generateId('group', 12));
+        $administrator = $permissionResolver->getCurrentUserReference();
+        $contactUsOnlyUser = $this->createUser('contact_us_only', 'Contact', 'Us', $administrators);
+        $demoDesignOnlyUser = $this->createUser('demo_design_only', 'Demo', 'Design', $administrators);
+
+        $permissionResolver->setCurrentUserReference($contactUsOnlyUser);
+        $bookmarkService->createBookmark($contactUsLocation);
+        $permissionResolver->setCurrentUserReference($administrator);
+        $bookmarkService->createBookmark($contactUsLocation);
+        $bookmarkService->createBookmark($mediaLocation);
+        $bookmarkService->createBookmark($demoDesignLocation);
+        $permissionResolver->setCurrentUserReference($demoDesignOnlyUser);
+        $bookmarkService->createBookmark($demoDesignLocation);
+
+        $locationService->swapLocation($demoDesignLocation, $contactUsLocation);
+
+        $involvedLocationIds = [$mediaLocation->id, $demoDesignLocation->id, $contactUsLocation->id];
+        $permissionResolver->setCurrentUserReference($administrator);
+        self::assertSame(
+            [$demoDesignLocation->id, $mediaLocation->id, $contactUsLocation->id],
+            $this->loadBookmarkedLocationIds($involvedLocationIds)
+        );
+        $permissionResolver->setCurrentUserReference($contactUsOnlyUser);
+        self::assertSame([$demoDesignLocation->id], $this->loadBookmarkedLocationIds($involvedLocationIds));
+        $permissionResolver->setCurrentUserReference($demoDesignOnlyUser);
+        self::assertSame([$contactUsLocation->id], $this->loadBookmarkedLocationIds($involvedLocationIds));
+    }
+
+    /**
+     * Returns the IDs of the given Locations the current user bookmarked, in the order of their bookmark list.
+     *
+     * @param list<int> $locationIds
+     *
+     * @return list<int>
+     */
+    private function loadBookmarkedLocationIds(array $locationIds): array
+    {
+        $bookmarkedLocationIds = array_map(
+            static fn (Location $location): int => $location->id,
+            $this->getRepository()->getBookmarkService()->loadBookmarks()->items
+        );
+
+        return array_values(array_intersect($bookmarkedLocationIds, $locationIds));
+    }
+
+    /**
      * Test for the hideLocation() method.
      */
     #[Depends('testLoadLocation')]

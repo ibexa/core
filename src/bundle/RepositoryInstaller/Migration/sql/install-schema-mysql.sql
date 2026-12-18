@@ -109,7 +109,7 @@ CREATE TABLE ezcontentbrowsebookmark (
     name VARCHAR(255) DEFAULT '' NOT NULL,
     INDEX ezcontentbrowsebookmark_location (node_id),
     INDEX ezcontentbrowsebookmark_user (user_id),
-    INDEX ezcontentbrowsebookmark_user_location (user_id, node_id),
+    UNIQUE INDEX ezcontentbrowsebookmark_user_location_uidx (user_id, node_id),
     PRIMARY KEY(id)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_520_ci` ENGINE = InnoDB;
 -- ibexa:sql-statement-separator
