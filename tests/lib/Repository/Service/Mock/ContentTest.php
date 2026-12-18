@@ -1033,6 +1033,15 @@ class ContentTest extends BaseServiceMockTest
                     ]
                 )
             );
+        $contentInfo
+            ->method('getId')
+            ->willReturn(42);
+        $versionInfo
+            ->method('getContentInfo')
+            ->willReturn($contentInfo);
+        $versionInfo
+            ->method('getVersionNo')
+            ->willReturn(123);
         $versionInfo
             ->expects($this->once())
             ->method('isPublished')

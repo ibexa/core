@@ -1888,6 +1888,7 @@ class ContentService implements ContentServiceInterface
      * @throws \Ibexa\Contracts\Core\Repository\Exceptions\BadStateException if the version is in
      *         published state or is a last version of Content in non draft state
      * @throws \Ibexa\Contracts\Core\Repository\Exceptions\UnauthorizedException if the user is not allowed to remove this version
+     * @throws APINotFoundException if the version no longer exists
      *
      * @param APIVersionInfo $versionInfo
      */
@@ -1897,7 +1898,7 @@ class ContentService implements ContentServiceInterface
 
         // Reload the Version, as the given VersionInfo might be stale (e.g. the draft has been published since)
         $versionInfo = $this->contentDomainMapper->buildVersionInfoDomainObject(
-            $contentHandler->loadVersionInfo($versionInfo->contentInfo->id, $versionInfo->versionNo)
+            $contentHandler->loadVersionInfo($versionInfo->getContentInfo()->getId(), $versionInfo->getVersionNo())
         );
 
         if ($versionInfo->isPublished()) {

@@ -380,6 +380,7 @@ interface ContentService
      *
      * @throws BadStateException if the version is in
      *         published state or is a last version of Content in non-draft state.
+     * @throws NotFoundException if the version no longer exists.
      * @throws UnauthorizedException if the user is not allowed to remove this version.
      */
     public function deleteVersion(VersionInfo $versionInfo): void;

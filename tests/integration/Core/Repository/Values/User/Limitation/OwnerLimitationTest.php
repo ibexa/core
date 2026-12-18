@@ -17,7 +17,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\User;
 
 /**
  * @covers \Ibexa\Contracts\Core\Repository\Values\User\Limitation\OwnerLimitation
- * @covers \Ibexa\Core\Limitation\OwnerLimitationType::evaluate
+ * @covers \Ibexa\Core\Limitation\OwnerLimitationType
  *
  * @group integration
  * @group limitation
@@ -165,7 +165,7 @@ class OwnerLimitationTest extends BaseLimitationTest
         $permissionResolver->setCurrentUserReference($user);
 
         // $user creates their own draft of content that is still owned by the admin user
-        $draft = $contentService->createContentDraft($content->contentInfo);
+        $draft = $contentService->createContentDraft($content->getContentInfo());
 
         // This must succeed, because $user is the creator of this particular version,
         // even though they do not own the Content itself
@@ -175,8 +175,8 @@ class OwnerLimitationTest extends BaseLimitationTest
         $this->expectException(NotFoundException::class);
         $repository->sudo(static function () use ($contentService, $draft): void {
             $contentService->loadVersionInfo(
-                $draft->contentInfo,
-                $draft->getVersionInfo()->versionNo
+                $draft->getContentInfo(),
+                $draft->getVersionInfo()->getVersionNo()
             );
         });
     }
@@ -190,7 +190,7 @@ class OwnerLimitationTest extends BaseLimitationTest
         /* BEGIN: Use Case */
         // Content and its draft are created (and owned) by the currently logged in admin user
         $content = $this->createWikiPage();
-        $draft = $contentService->createContentDraft($content->contentInfo);
+        $draft = $contentService->createContentDraft($content->getContentInfo());
 
         $user = $this->createUserWithVersionRemoveOwnerLimitation();
 
@@ -226,11 +226,11 @@ class OwnerLimitationTest extends BaseLimitationTest
         $permissionResolver->setCurrentUserReference($adminUser);
         $metadataUpdate = $contentService->newContentMetadataUpdateStruct();
         $metadataUpdate->ownerId = $adminUser->getUserId();
-        $contentService->updateContentMetadata($draft->contentInfo, $metadataUpdate);
+        $contentService->updateContentMetadata($draft->getContentInfo(), $metadataUpdate);
 
         $permissionResolver->setCurrentUserReference($user);
-        $versionInfo = $contentService->loadVersionInfo($draft->contentInfo, 1);
-        self::assertSame($user->id, $versionInfo->creatorId);
+        $versionInfo = $contentService->loadVersionInfo($draft->getContentInfo(), 1);
+        self::assertSame($user->getUserId(), $versionInfo->creatorId);
 
         // This call fails with an UnauthorizedException, because removing the only version
         // removes the whole Content item, which $user does not own
@@ -251,7 +251,7 @@ class OwnerLimitationTest extends BaseLimitationTest
 
         $permissionResolver->setCurrentUserReference($user);
 
-        $draft = $contentService->createContentDraft($content->contentInfo);
+        $draft = $contentService->createContentDraft($content->getContentInfo());
         $staleVersionInfo = $draft->getVersionInfo();
 
         // The draft gets published after $user loaded it, so $staleVersionInfo still says draft
@@ -275,7 +275,7 @@ class OwnerLimitationTest extends BaseLimitationTest
 
         $permissionResolver->setCurrentUserReference($user);
 
-        $draft = $contentService->createContentDraft($content->contentInfo);
+        $draft = $contentService->createContentDraft($content->getContentInfo());
 
         // Without the version removal intent, being the version creator does not substitute ownership
         self::assertFalse(
