@@ -9,8 +9,13 @@ declare(strict_types=1);
 namespace Ibexa\Tests\Integration\RepositoryInstaller\Migration;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Schema\Column;
 use Doctrine\DBAL\Schema\Index;
+use Doctrine\DBAL\Schema\Index\IndexType;
+use Doctrine\DBAL\Schema\PrimaryKeyConstraint;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\DBAL\Schema\Table;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\Migrations\Query\Query;
 use Ibexa\Bundle\RepositoryInstaller\Migration\AddUniqueBookmarkUserLocationKeyMigration;
 use Ibexa\Bundle\RepositoryInstaller\Migration\AddUniqueContentBookmarkUserLocationKeyMigration;
@@ -42,10 +47,13 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
 
     private Connection $connection;
 
+    /** @var non-empty-string|null */
     private ?string $tableName = null;
 
+    /** @var non-empty-string */
     private string $indexName;
 
+    /** @var non-empty-string */
     private string $uniqueIndexName;
 
     private bool $isTableCreatedByTest = false;
@@ -68,7 +76,7 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
     }
 
     /**
-     * @return iterable<string, array{class-string<AbstractSqlMigration>, string, string, string}>
+     * @return iterable<string, array{class-string<AbstractSqlMigration>, non-empty-string, non-empty-string, non-empty-string}>
      */
     public static function provideMigrations(): iterable
     {
@@ -89,6 +97,9 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
 
     /**
      * @param class-string<AbstractSqlMigration> $migrationClass
+     * @param non-empty-string $tableName
+     * @param non-empty-string $indexName
+     * @param non-empty-string $uniqueIndexName
      */
     #[DataProvider('provideMigrations')]
     public function testRemovesDuplicatesAndReplacesTheIndexWithAUniqueOne(
@@ -110,7 +121,7 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
 
         self::assertSame([2, 3, 5], $this->loadBookmarkIds());
         self::assertFalse($this->hasIndex($indexName));
-        self::assertTrue($this->introspectSchema()->getTable($tableName)->getIndex($uniqueIndexName)->isUnique());
+        self::assertSame(IndexType::UNIQUE, $this->introspectTable()->getIndex($uniqueIndexName)->getType());
         self::assertSame(
             [],
             $this->getQueuedSql($migrationClass, $this->introspectSchema()),
@@ -124,9 +135,14 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
     #[DataProvider('provideMigrations')]
     public function testSkipsWithoutBookmarkTable(string $migrationClass): void
     {
-        self::assertSame([], $this->getQueuedSql($migrationClass, new Schema()));
+        self::assertSame([], $this->getQueuedSql($migrationClass, Schema::editor()->create()));
     }
 
+    /**
+     * @param non-empty-string $tableName
+     * @param non-empty-string $indexName
+     * @param non-empty-string $uniqueIndexName
+     */
     private function prepareTable(
         string $tableName,
         string $indexName,
@@ -138,17 +154,19 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
 
         $schemaManager = $this->connection->createSchemaManager();
         if (!$schemaManager->tablesExist([$tableName])) {
-            $schema = new Schema();
-            $table = $schema->createTable($tableName);
-            $table->addColumn('id', 'integer');
-            $table->addColumn('name', 'string', ['length' => 255, 'default' => '']);
-            $table->addColumn('node_id', 'integer');
-            $table->addColumn('user_id', 'integer');
-            $table->setPrimaryKey(['id']);
-            $table->addIndex(['user_id', 'node_id'], $indexName);
-            foreach ($schema->toSql($this->connection->getDatabasePlatform()) as $statement) {
-                $this->connection->executeStatement($statement);
-            }
+            $schemaManager->createTable(
+                Table::editor()
+                    ->setUnquotedName($tableName)
+                    ->setColumns(
+                        Column::editor()->setUnquotedName('id')->setTypeName(Types::INTEGER)->create(),
+                        Column::editor()->setUnquotedName('name')->setTypeName(Types::STRING)->setLength(255)->setDefaultValue('')->create(),
+                        Column::editor()->setUnquotedName('node_id')->setTypeName(Types::INTEGER)->create(),
+                        Column::editor()->setUnquotedName('user_id')->setTypeName(Types::INTEGER)->create(),
+                    )
+                    ->setPrimaryKeyConstraint(PrimaryKeyConstraint::editor()->setUnquotedColumnNames('id')->create())
+                    ->setIndexes($this->createUserLocationIndex($indexName, IndexType::REGULAR))
+                    ->create()
+            );
             $this->isTableCreatedByTest = true;
 
             return;
@@ -158,7 +176,7 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
             $schemaManager->dropIndex($uniqueIndexName, $tableName);
         }
         if (!$this->hasIndex($indexName)) {
-            $schemaManager->createIndex(new Index($indexName, ['user_id', 'node_id']), $tableName);
+            $schemaManager->createIndex($this->createUserLocationIndex($indexName, IndexType::REGULAR), $tableName);
         }
     }
 
@@ -180,7 +198,7 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
         );
         if (!$this->hasIndex($this->uniqueIndexName)) {
             $schemaManager->createIndex(
-                new Index($this->uniqueIndexName, ['user_id', 'node_id'], true),
+                $this->createUserLocationIndex($this->uniqueIndexName, IndexType::UNIQUE),
                 $tableName
             );
         }
@@ -222,12 +240,31 @@ final class AddUniqueBookmarkUserLocationKeyMigrationTest extends BaseTestCase
         ));
     }
 
+    /**
+     * @param non-empty-string $indexName
+     */
+    private function createUserLocationIndex(
+        string $indexName,
+        IndexType $type
+    ): Index {
+        return Index::editor()
+            ->setUnquotedName($indexName)
+            ->setType($type)
+            ->setUnquotedColumnNames('user_id', 'node_id')
+            ->create();
+    }
+
     private function hasIndex(string $indexName): bool
+    {
+        return $this->introspectTable()->hasIndex($indexName);
+    }
+
+    private function introspectTable(): Table
     {
         $tableName = $this->tableName;
         assert($tableName !== null);
 
-        return $this->connection->createSchemaManager()->introspectTable($tableName)->hasIndex($indexName);
+        return $this->connection->createSchemaManager()->introspectTableByUnquotedName($tableName);
     }
 
     private function introspectSchema(): Schema
