@@ -24,6 +24,7 @@ use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessService;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Loads the same fixture set {@see IbexaTestKernel} (the package-internal
@@ -75,6 +76,7 @@ final class TestKernel extends BaseIbexaTestKernel
         yield from parent::getExposedServicesById();
 
         yield 'event_dispatcher' => EventDispatcherInterface::class;
+        yield 'services_resetter' => ResetInterface::class;
     }
 
     public function getFixtures(): iterable
