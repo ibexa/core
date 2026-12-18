@@ -125,6 +125,7 @@ class IbexaCoreBundle extends Bundle
                     new ConfigParser\TwigVariablesParser(),
                     new ConfigParser\UserContentTypeIdentifier(),
                     new ConfigParser\Embeddings(),
+                    new ConfigParser\MaintenanceMode(),
                 ],
                 [
                     new RepositoryConfigParser\Storage(),
