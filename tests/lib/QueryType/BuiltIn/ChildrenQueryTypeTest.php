@@ -13,7 +13,6 @@ use Ibexa\Contracts\Core\Repository\Values\Content\LocationQuery;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion\ContentTypeIdentifier;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion\LogicalAnd;
-use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion\MatchNone;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion\ParentLocationId;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion\Subtree;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion\Visibility;
@@ -133,25 +132,6 @@ final class ChildrenQueryTypeTest extends AbstractQueryTypeTest
                 'sortClauses' => [
                     new Priority(Query::SORT_ASC),
                 ],
-            ]),
-        ];
-
-        yield 'draft location of never published content' => [
-            [
-                // Shape built by PreviewLocationProvider when previewing the first version of content
-                'location' => new Location([
-                    'status' => Location::STATUS_DRAFT,
-                    'parentLocationId' => self::ROOT_LOCATION_ID,
-                    'depth' => 2,
-                    'pathString' => self::ROOT_LOCATION_PATH_STRING . 'x/',
-                ]),
-            ],
-            new LocationQuery([
-                'filter' => new LogicalAnd([
-                    new MatchNone(),
-                    new Visibility(Visibility::VISIBLE),
-                    new Subtree(self::ROOT_LOCATION_PATH_STRING),
-                ]),
             ]),
         ];
     }

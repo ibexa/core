@@ -74,6 +74,11 @@ abstract class AbstractLocationQueryType extends AbstractQueryType
             }
         }
 
+        // Previewing never published content gives a draft location without an id, nothing can be queried for it yet
+        if ($location !== null && $location->isDraft()) {
+            return null;
+        }
+
         return $location;
     }
 
