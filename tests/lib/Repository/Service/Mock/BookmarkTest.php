@@ -29,7 +29,7 @@ class BookmarkTest extends BaseServiceMockTest
 {
     public const BOOKMARK_ID = 2;
     public const CURRENT_USER_ID = 7;
-    public const LOCATION_ID = 1;
+    public const LOCATION_ID = 43;
 
     /** @var Handler|MockObject */
     private $bookmarkHandler;
@@ -337,6 +337,7 @@ class BookmarkTest extends BaseServiceMockTest
     ): Location {
         return new Location([
             'id' => $id,
+            'depth' => 1,
             'contentInfo' => new ContentInfo([
                 'name' => $name,
             ]),
