@@ -35,6 +35,26 @@ services:
         tags:
             - { name: security.voter }
 
+    Ibexa\Core\MVC\Symfony\Security\Authorization\Voter\ImpersonationVoter:
+        arguments:
+            $permissionResolver: '@Ibexa\Contracts\Core\Repository\PermissionResolver'
+            $configResolver: '@ibexa.config.resolver'
+            $targetCheckers: !tagged_iterator ibexa.security.impersonation.target_checker
+        tags:
+            - { name: security.voter }
+
+    Ibexa\Core\MVC\Symfony\Security\Impersonation\EventSubscriber\SwitchUserSubscriber:
+        autowire: true
+        autoconfigure: true
+
+    Ibexa\Core\MVC\Symfony\Security\Impersonation\EventSubscriber\ImpersonatedRepositoryUserSubscriber:
+        autowire: true
+        autoconfigure: true
+
+    Ibexa\Core\MVC\Symfony\Security\Impersonation\EventSubscriber\StaleImpersonationExitSubscriber:
+        autowire: true
+        autoconfigure: true
+
     Ibexa\Core\MVC\Symfony\Controller\SecurityController:
         public: true
         class: Ibexa\Core\MVC\Symfony\Controller\SecurityController

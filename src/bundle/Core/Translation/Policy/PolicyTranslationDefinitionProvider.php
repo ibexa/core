@@ -140,6 +140,10 @@ final class PolicyTranslationDefinitionProvider implements TranslationContainerI
                 ->setDesc('User / All functions'),
             (new Message('role.policy.user.activation', self::TRANSLATION_DOMAIN))
                 ->setDesc('User / Activation'),
+            (new Message('role.policy.user.impersonate', self::TRANSLATION_DOMAIN))
+                ->setDesc('User / Impersonate'),
+            (new Message('role.policy.user.impersonate_privileged', self::TRANSLATION_DOMAIN))
+                ->setDesc('User / Impersonate privileged users'),
             (new Message('role.policy.user.invite', self::TRANSLATION_DOMAIN))
                 ->setDesc('User / Invite'),
             (new Message('role.policy.user.login', self::TRANSLATION_DOMAIN))

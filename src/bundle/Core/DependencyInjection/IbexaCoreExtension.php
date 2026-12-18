@@ -23,6 +23,7 @@ use Ibexa\Bundle\Core\SiteAccess\SiteAccessConfigurationFilter;
 use Ibexa\Contracts\Core\MVC\EventSubscriber\ConfigScopeChangeSubscriber;
 use Ibexa\Contracts\Core\Repository\Values\Filter\CriterionQueryBuilder as FilteringCriterionQueryBuilder;
 use Ibexa\Contracts\Core\Repository\Values\Filter\SortClauseQueryBuilder as FilteringSortClauseQueryBuilder;
+use Ibexa\Contracts\Core\Security\Impersonation\ImpersonationTargetCheckerInterface;
 use Ibexa\Contracts\DoctrineSchema\Database\DefaultTableOptions;
 use Ibexa\Core\MVC\Symfony\MVCEvents;
 use Ibexa\Core\MVC\Symfony\Routing\ChainRouter;
@@ -773,6 +774,9 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
 
         $container->registerForAutoconfiguration(FilteringSortClauseQueryBuilder::class)
             ->addTag(ServiceTags::FILTERING_SORT_CLAUSE_QUERY_BUILDER);
+
+        $container->registerForAutoconfiguration(ImpersonationTargetCheckerInterface::class)
+            ->addTag(ImpersonationTargetCheckerInterface::TAG);
     }
 
     /**
