@@ -36,9 +36,7 @@ final class PermissionResolverResetTest extends RepositoryTestCase
         // Primes the content/read permission criterion cache with the administrator's criterion
         self::assertGreaterThan(0, $core->getSearchService()->findContent($userQuery)->totalCount);
 
-        $servicesResetter = self::getContainer()->get('services_resetter');
-        self::assertInstanceOf(ResetInterface::class, $servicesResetter);
-        $servicesResetter->reset();
+        $core->getServiceByClassName(ResetInterface::class, 'services_resetter')->reset();
 
         self::assertSame(IbexaTestCore::ANONYMOUS_USER_ID, $permissionResolver->getCurrentUserReference()->getUserId());
         self::assertFalse($permissionResolver->hasAccess('setup', 'administrate'));
