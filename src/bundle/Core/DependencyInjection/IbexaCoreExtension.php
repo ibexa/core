@@ -840,7 +840,7 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
         $projectDir = $container->getParameter('kernel.project_dir');
 
         if ($dfsNfsPath = $_SERVER['DFS_NFS_PATH'] ?? false) {
-            $container->setParameter('dfs_nfs_path', $dfsNfsPath);
+            $container->setParameter('dfs_nfs_path', self::escapeUrlEncodedCharacters($container, $dfsNfsPath));
 
             $parameterMap = [
                 'dfs_database_charset' => 'database_charset',
@@ -867,16 +867,17 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
         }
 
         if ($purgeType = $_SERVER['HTTPCACHE_PURGE_TYPE'] ?? false) {
+            $purgeType = self::escapeUrlEncodedCharacters($container, $purgeType);
             $container->setParameter('purge_type', $purgeType);
             $container->setParameter('ibexa.http_cache.purge_type', $purgeType);
         }
 
         if ($value = $_SERVER['MAILER_TRANSPORT'] ?? false) {
-            $container->setParameter('mailer_transport', $value);
+            $container->setParameter('mailer_transport', self::escapeUrlEncodedCharacters($container, $value));
         }
 
         if ($value = $_SERVER['LOG_TYPE'] ?? false) {
-            $container->setParameter('log_type', $value);
+            $container->setParameter('log_type', self::escapeUrlEncodedCharacters($container, $value));
         }
 
         if ($value = $_SERVER['SESSION_HANDLER_ID'] ?? false) {
@@ -941,7 +942,10 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
         // PLATFORMSH_DFS_NFS_PATH is different compared to DFS_NFS_PATH in the sense that it is relative to ezplatform dir
         // DFS_NFS_PATH is an absolute path
         if ($dfsNfsPath = $_SERVER['PLATFORMSH_DFS_NFS_PATH'] ?? false) {
-            $container->setParameter('dfs_nfs_path', sprintf('%s/%s', $projectDir, $dfsNfsPath));
+            $container->setParameter(
+                'dfs_nfs_path',
+                sprintf('%s/%s', $projectDir, self::escapeUrlEncodedCharacters($container, $dfsNfsPath))
+            );
 
             // Map common parameters
             $container->setParameter('dfs_database_charset', $container->getParameter('database_charset'));
@@ -956,9 +960,10 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
                         continue;
                     }
                     $container->setParameter('dfs_database_driver', 'pdo_' . $endpoint['scheme']);
+                    // The password is used as given, a "%" in it is not a parameter reference
                     $container->setParameter(
                         'dfs_database_url',
-                        sprintf(
+                        $container->getParameterBag()->escapeValue(sprintf(
                             '%s://%s:%s@%s:%d/%s',
                             $endpoint['scheme'],
                             $endpoint['username'],
@@ -966,7 +971,7 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
                             $endpoint['host'],
                             $endpoint['port'],
                             $endpoint['path']
-                        )
+                        ))
                     );
                 }
             } else {
@@ -1060,7 +1065,8 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
                 $dsn = $endpoint['scheme'] . '://' . $dsn;
 
                 $container->setParameter('search_engine', 'elasticsearch');
-                $container->setParameter('elasticsearch_dsn', $dsn);
+                // The password is used as given, a "%" in it is not a parameter reference
+                $container->setParameter('elasticsearch_dsn', $container->getParameterBag()->escapeValue($dsn));
             }
         }
 
@@ -1089,7 +1095,8 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
 
             $container->setParameter('ibexa.http_cache.purge_type', 'varnish');
             $container->setParameter('purge_type', 'varnish');
-            $container->setParameter('purge_server', $purgeServer);
+            // The URL-encoded credentials ("%2B" etc.) are not parameter references
+            $container->setParameter('purge_server', $container->getParameterBag()->escapeValue($purgeServer));
         }
         // Setting default value for HTTPCACHE_VARNISH_INVALIDATE_TOKEN if it is not explicitly set
         if (!($_SERVER['HTTPCACHE_VARNISH_INVALIDATE_TOKEN'] ?? false)) {
