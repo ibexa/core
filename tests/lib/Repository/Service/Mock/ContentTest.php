@@ -1038,6 +1038,18 @@ class ContentTest extends BaseServiceMockTest
             ->method('isPublished')
             ->willReturn(false);
 
+        $spiVersionInfo = new SPIVersionInfo();
+        $contentHandler
+            ->expects($this->once())
+            ->method('loadVersionInfo')
+            ->with(42, 123)
+            ->willReturn($spiVersionInfo);
+        $this->getContentDomainMapperMock()
+            ->expects($this->once())
+            ->method('buildVersionInfoDomainObject')
+            ->with($spiVersionInfo)
+            ->willReturn($versionInfo);
+
         $contentHandler
             ->expects($this->once())
             ->method('listVersions')
