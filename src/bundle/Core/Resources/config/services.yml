@@ -113,6 +113,7 @@ services:
             $controllerChecker: '@Ibexa\Core\MVC\Symfony\View\CustomLocationControllerChecker'
             $debugMode: '%kernel.debug%'
             $logger: '@logger'
+            $eventDispatcher: '@event_dispatcher'
         tags:
             - { name: controller.service_arguments }
 
