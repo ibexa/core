@@ -13,6 +13,11 @@ services:
     Ibexa\Core\MaintenanceMode\ClockInterface:
         alias: Ibexa\Core\MaintenanceMode\SystemClock
 
+    Ibexa\Core\MaintenanceMode\TargetResolver:
+        arguments:
+            $siteAccessNames: '%ibexa.site_access.list%'
+            $siteAccessesByGroup: '%ibexa.site_access.groups%'
+
     Ibexa\Core\MaintenanceMode\Storage\LockFileStorage:
         arguments:
             $path: '%ibexa.maintenance_mode.lock_file%'
@@ -29,3 +34,15 @@ services:
                 - '@Ibexa\Core\MaintenanceMode\Storage\LockFileStorage'
                 - '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
             $logger: '@logger'
+
+    Ibexa\Core\MaintenanceMode\MaintenanceModeService:
+        arguments:
+            $readStorage: '@Ibexa\Core\MaintenanceMode\Storage\ChainStorage'
+            $fileStorage: '@Ibexa\Core\MaintenanceMode\Storage\LockFileStorage'
+            $settingStorage: '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
+            $targetResolver: '@Ibexa\Core\MaintenanceMode\TargetResolver'
+            $clock: '@Ibexa\Core\MaintenanceMode\ClockInterface'
+            $eventDispatcher: '@event_dispatcher'
+
+    Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface:
+        alias: Ibexa\Core\MaintenanceMode\MaintenanceModeService
