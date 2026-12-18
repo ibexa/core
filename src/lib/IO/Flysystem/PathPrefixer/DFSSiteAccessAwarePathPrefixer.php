@@ -53,14 +53,10 @@ final class DFSSiteAccessAwarePathPrefixer extends BaseSiteAccessAwarePathPrefix
 
     /**
      * The root directory can come from an environment variable, so it's resolved at runtime: an absolute path
-     * (e.g. an NFS mount point) is used as is, a relative one is considered relative to the project directory.
+     * (e.g. an NFS mount point) is kept, a relative one is resolved against the project directory.
      */
     private function getAbsoluteRootDir(): string
     {
-        if (Path::isAbsolute($this->rootDir)) {
-            return $this->rootDir;
-        }
-
-        return rtrim($this->projectDir, $this->separator) . $this->separator . $this->rootDir;
+        return Path::makeAbsolute($this->rootDir, $this->projectDir);
     }
 }

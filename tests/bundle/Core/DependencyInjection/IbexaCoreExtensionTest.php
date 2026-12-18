@@ -943,9 +943,6 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
     }
 
     /**
-     * Prepare Core Container for compilation by mocking required parameters and compile it.
-     */
-    /**
      * @dataProvider provideDFSDatabaseDriverConfiguration
      */
     public function testDFSDatabaseDriverConfiguration(
@@ -953,6 +950,32 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
         ?string $databaseDriver,
         ?string $dfsDatabaseDriver
     ): void {
+        $this->loadWithDFSEnabled($databaseDriver, $dfsDatabaseDriver);
+
+        $this->assertContainerBuilderHasParameter('dfs_database_driver', $expectedDriver);
+        $this->assertContainerBuilderHasParameter('dfs_config_loaded', true);
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, ?string}>
+     */
+    public function provideDFSDatabaseDriverConfiguration(): iterable
+    {
+        yield 'driver of the default connection' => ['pdo_pgsql', 'pdo_pgsql', null];
+        yield 'dedicated DFS driver' => ['pdo_pgsql', null, 'pdo_pgsql'];
+        yield 'dedicated DFS driver takes precedence' => ['pdo_pgsql', 'pdo_mysql', 'pdo_pgsql'];
+    }
+
+    public function testDFSDatabaseDriverIsNotSetWithoutAnyDriverConfigured(): void
+    {
+        $this->loadWithDFSEnabled(null, null);
+
+        self::assertFalse($this->container->hasParameter('dfs_database_driver'));
+        $this->assertContainerBuilderHasParameter('dfs_config_loaded', true);
+    }
+
+    private function loadWithDFSEnabled(?string $databaseDriver, ?string $dfsDatabaseDriver): void
+    {
         $this->container->setParameter('kernel.project_dir', __DIR__ . '/Fixtures/DFSProject');
         $this->container->setParameter('database_charset', 'utf8mb4');
         $this->container->setParameter('database_collation', 'utf8mb4_unicode_520_ci');
@@ -970,22 +993,11 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
         } finally {
             unset($_SERVER['DFS_NFS_PATH'], $_SERVER['DFS_DATABASE_DRIVER']);
         }
-
-        $this->assertContainerBuilderHasParameter('dfs_database_driver', $expectedDriver);
-        $this->assertContainerBuilderHasParameter('dfs_config_loaded', true);
     }
 
     /**
-     * @return iterable<string, array{string, ?string, ?string}>
+     * Prepare Core Container for compilation by mocking required parameters and compile it.
      */
-    public function provideDFSDatabaseDriverConfiguration(): iterable
-    {
-        yield 'no driver configured' => ['pdo_mysql', null, null];
-        yield 'driver of the default connection' => ['pdo_pgsql', 'pdo_pgsql', null];
-        yield 'dedicated DFS driver' => ['pdo_pgsql', null, 'pdo_pgsql'];
-        yield 'dedicated DFS driver takes precedence' => ['pdo_pgsql', 'pdo_mysql', 'pdo_pgsql'];
-    }
-
     private function compileCoreContainer(): void
     {
         $this->disableCheckExceptionOnInvalidReferenceBehaviorPass();

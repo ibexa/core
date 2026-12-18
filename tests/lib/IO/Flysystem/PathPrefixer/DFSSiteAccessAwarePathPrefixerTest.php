@@ -99,6 +99,14 @@ final class DFSSiteAccessAwarePathPrefixerTest extends BaseSiteAccessAwarePathPr
             self::PROJECT_DIR . '/shared/dfs/var/storage/foo',
             'shared/dfs/',
         ];
+        yield 'root directory relative to the project, with a dot segment' => [
+            self::PROJECT_DIR . '/dfs/var/storage/foo',
+            './dfs',
+        ];
+        yield 'root directory next to the project' => [
+            '/var/www/dfs/var/storage/foo',
+            '../dfs',
+        ];
     }
 
     protected function getPrefixer(): PathPrefixerInterface

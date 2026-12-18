@@ -829,13 +829,11 @@ class IbexaCoreExtension extends Extension implements PrependExtensionInterface
                 );
             }
 
-            $defaultDatabaseDriver = $container->hasParameter('database_driver')
-                ? $container->getParameter('database_driver')
-                : 'pdo_mysql';
-            $container->setParameter(
-                'dfs_database_driver',
-                $_SERVER['DFS_DATABASE_DRIVER'] ?? $defaultDatabaseDriver
-            );
+            $dfsDatabaseDriver = $_SERVER['DFS_DATABASE_DRIVER']
+                ?? ($container->hasParameter('database_driver') ? $container->getParameter('database_driver') : null);
+            if ($dfsDatabaseDriver !== null) {
+                $container->setParameter('dfs_database_driver', $dfsDatabaseDriver);
+            }
 
             $loader = new Loader\YamlFileLoader($container, new FileLocator($projectDir . '/config/packages/dfs'));
             $loader->load('dfs.yaml');
