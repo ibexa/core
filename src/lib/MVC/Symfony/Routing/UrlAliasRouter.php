@@ -174,22 +174,12 @@ class UrlAliasRouter implements ChainedRouterInterface, RequestMatcherInterface
 
                     break;
 
-                case URLAlias::VIRTUAL:
-                    // Handle case-correction redirect
-                    if ($this->needsCaseRedirect($urlAlias, $requestedPath, $pathPrefix)) {
-                        $params += [
-                            'semanticPathinfo' => $this->removePathPrefix($urlAlias->path, $pathPrefix),
-                            'needsRedirect' => true,
-                        ];
-                    } else {
-                        // Virtual aliases should load the Content at homepage URL
-                        $params += [
-                            'semanticPathinfo' => '/',
-                            'needsForward' => true,
-                        ];
-                    }
-
-                    break;
+                default:
+                    throw new LogicException(sprintf(
+                        'Unsupported URL alias type %d for "%s".',
+                        $urlAlias->type,
+                        $urlAlias->path
+                    ));
             }
 
             return $params;
