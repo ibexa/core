@@ -22,8 +22,8 @@ use Ibexa\Contracts\DoctrineMigrations\Migrations\SqlPlatform;
  */
 final class AddUniqueContentBookmarkUserLocationKeyMigration extends AbstractSqlMigration implements IbexaMigrationInterface
 {
-    private const TABLE_NAME = 'ibexa_content_bookmark';
-    private const UNIQUE_INDEX_NAME = 'ibexa_content_bookmark_user_location_uidx';
+    private const string TABLE_NAME = 'ibexa_content_bookmark';
+    private const string UNIQUE_INDEX_NAME = 'ibexa_content_bookmark_user_location_uidx';
 
     public function getDescription(): string
     {
