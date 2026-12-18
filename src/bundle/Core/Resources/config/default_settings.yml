@@ -139,7 +139,7 @@ parameters:
     ibexa.site_access.config.default.content.field_groups.list: ['content', 'metadata']
     ibexa.site_access.config.default.content.field_groups.default: 'content'
 
-    # Maintenance mode (switched on and off at runtime)
+    # Maintenance mode (switched on and off at runtime with the ibexa:maintenance-mode command)
     ibexa.site_access.config.default.maintenance_mode.allowed_ips: []       # IPs and CIDR ranges that bypass maintenance mode
     ibexa.site_access.config.default.maintenance_mode.response_code: 503
     ibexa.site_access.config.default.maintenance_mode.retry_after: 3600     # Seconds, used when there is no end date or it is not shown

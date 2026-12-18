@@ -83,3 +83,9 @@ services:
                 graphql: '@Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer'
         tags:
             - kernel.event_subscriber
+
+    Ibexa\Bundle\Core\Command\MaintenanceModeCommand:
+        arguments:
+            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
+        tags:
+            - { name: console.command }
