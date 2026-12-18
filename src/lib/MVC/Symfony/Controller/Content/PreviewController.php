@@ -7,6 +7,7 @@
 
 namespace Ibexa\Core\MVC\Symfony\Controller\Content;
 
+use Error;
 use Exception;
 use Ibexa\Contracts\Core\Repository\ContentService;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException as APINotFoundException;
@@ -18,6 +19,8 @@ use Ibexa\Contracts\Core\Repository\Values\Content\Location;
 use Ibexa\Core\Base\Exceptions\BadStateException;
 use Ibexa\Core\Helper\ContentPreviewHelper;
 use Ibexa\Core\Helper\PreviewLocationProvider;
+use Ibexa\Core\MVC\Symfony\Event\PostSiteAccessMatchEvent;
+use Ibexa\Core\MVC\Symfony\MVCEvents;
 use Ibexa\Core\MVC\Symfony\Routing\Generator\UrlAliasGenerator;
 use Ibexa\Core\MVC\Symfony\Routing\UrlAliasRouter;
 use Ibexa\Core\MVC\Symfony\Security\Authorization\Attribute as AuthorizationAttribute;
@@ -32,6 +35,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 class PreviewController
 {
@@ -63,6 +67,8 @@ class PreviewController
 
     private bool $debugMode;
 
+    private ?EventDispatcherInterface $eventDispatcher;
+
     public function __construct(
         ContentService $contentService,
         LocationService $locationService,
@@ -72,7 +78,8 @@ class PreviewController
         PreviewLocationProvider $locationProvider,
         CustomLocationControllerChecker $controllerChecker,
         bool $debugMode = false,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?EventDispatcherInterface $eventDispatcher = null
     ) {
         $this->contentService = $contentService;
         $this->locationService = $locationService;
@@ -83,6 +90,7 @@ class PreviewController
         $this->controllerChecker = $controllerChecker;
         $this->debugMode = $debugMode;
         $this->logger = $logger ?? new NullLogger();
+        $this->eventDispatcher = $eventDispatcher;
     }
 
     /**
@@ -98,62 +106,85 @@ class PreviewController
         ?string $siteAccessName = null,
         ?int $locationId = null
     ): Response {
-        $this->previewHelper->setPreviewActive(true);
-
         try {
-            $content = $this->contentService->loadContent($contentId, [$language], $versionNo);
-            $location = $locationId !== null
-                ? $this->locationService->loadLocation($locationId)
-                : $this->locationProvider->loadMainLocationByContent($content);
+            $this->previewHelper->setPreviewActive(true);
 
-            if (!$location instanceof Location) {
-                throw new NotImplementedException('Preview for content without Locations');
+            try {
+                $content = $this->contentService->loadContent($contentId, [$language], $versionNo);
+                $location = $locationId !== null
+                    ? $this->locationService->loadLocation($locationId)
+                    : $this->locationProvider->loadMainLocationByContent($content);
+
+                if (!$location instanceof Location) {
+                    throw new NotImplementedException('Preview for content without Locations');
+                }
+
+                $this->previewHelper->setPreviewedContent($content);
+                $this->previewHelper->setPreviewedLocation($location);
+            } catch (UnauthorizedException $e) {
+                throw new AccessDeniedException();
             }
 
-            $this->previewHelper->setPreviewedContent($content);
-            $this->previewHelper->setPreviewedLocation($location);
-        } catch (UnauthorizedException $e) {
-            throw new AccessDeniedException();
-        }
-
-        if (!$this->authorizationChecker->isGranted(new AuthorizationAttribute('content', 'versionread', ['valueObject' => $content]))) {
-            throw new AccessDeniedException();
-        }
-
-        $siteAccess = $this->previewHelper->getOriginalSiteAccess();
-        // Only switch if $siteAccessName is set and different from original
-        if ($siteAccessName !== null && $siteAccessName !== $siteAccess->name) {
-            $siteAccess = $this->previewHelper->changeConfigScope($siteAccessName);
-        }
-
-        try {
-            $viewType = $request->query->get('viewType', ViewManagerInterface::VIEW_TYPE_FULL);
-            $response = $this->kernel->handle(
-                $this->getForwardRequest($location, $content, $siteAccess, $request, $language, $viewType),
-                HttpKernelInterface::SUB_REQUEST,
-                false
-            );
-        } catch (APINotFoundException $e) {
-            $message = sprintf('Location (%s) not found or not available in requested language (%s)', $location->id, $language);
-            $this->logger->warning(
-                sprintf('%s %s', $message, 'when loading the preview page'),
-                ['exception' => $e]
-            );
-            if ($this->debugMode) {
-                throw new BadStateException('Preview page', $message, $e);
+            if (!$this->authorizationChecker->isGranted(new AuthorizationAttribute('content', 'versionread', ['valueObject' => $content]))) {
+                throw new AccessDeniedException();
             }
 
-            return new Response($message);
-        } catch (Exception $e) {
-            return $this->buildResponseForGenericPreviewError($location, $content, $e);
+            $siteAccess = $this->previewHelper->getOriginalSiteAccess();
+            // Only switch if $siteAccessName is set and different from original
+            if ($siteAccessName !== null && $siteAccessName !== $siteAccess->name) {
+                $siteAccess = $this->previewHelper->changeConfigScope($siteAccessName);
+            }
+
+            try {
+                $viewType = $request->query->get('viewType', ViewManagerInterface::VIEW_TYPE_FULL);
+                $response = $this->kernel->handle(
+                    $this->getForwardRequest($location, $content, $siteAccess, $request, $language, $viewType),
+                    HttpKernelInterface::SUB_REQUEST,
+                    false
+                );
+            } catch (APINotFoundException $e) {
+                $message = sprintf('Location (%s) not found or not available in requested language (%s)', $location->id, $language);
+                $this->logger->warning(
+                    sprintf('%s %s', $message, 'when loading the preview page'),
+                    ['exception' => $e]
+                );
+                if ($this->debugMode) {
+                    throw new BadStateException('Preview page', $message, $e);
+                }
+
+                return new Response($message);
+            } catch (Exception $e) {
+                return $this->buildResponseForGenericPreviewError($location, $content, $e);
+            } catch (Error $e) {
+                $this->restoreRequestSiteAccess($request);
+
+                throw $e;
+            }
+            $response->headers->addCacheControlDirective('no-cache', true);
+            $response->setPrivate();
+
+            return $response;
+        } finally {
+            $this->previewHelper->restoreConfigScope();
+            $this->previewHelper->setPreviewActive(false);
         }
-        $response->headers->addCacheControlDirective('no-cache', true);
-        $response->setPrivate();
+    }
 
-        $this->previewHelper->restoreConfigScope();
-        $this->previewHelper->setPreviewActive(false);
+    /**
+     * HttpKernel finishes a sub-request only when it throws an \Exception, so for an \Error
+     * SiteAccessRestoreListener never puts the previewed request's SiteAccess back.
+     */
+    private function restoreRequestSiteAccess(Request $request): void
+    {
+        $siteAccess = $request->attributes->get('siteaccess');
+        if ($this->eventDispatcher === null || !$siteAccess instanceof SiteAccess) {
+            return;
+        }
 
-        return $response;
+        $this->eventDispatcher->dispatch(
+            new PostSiteAccessMatchEvent($siteAccess, $request, HttpKernelInterface::SUB_REQUEST),
+            MVCEvents::SITEACCESS
+        );
     }
 
     /**
