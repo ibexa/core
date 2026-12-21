@@ -47996,18 +47996,6 @@ parameters:
 			path: tests/integration/Core/Repository/Values/User/Limitation/OwnerLimitationTest.php
 
 		-
-			message: '#^Parameter \#2 \$policy of method Ibexa\\Contracts\\Core\\Repository\\RoleService\:\:updatePolicyByRoleDraft\(\) expects Ibexa\\Contracts\\Core\\Repository\\Values\\User\\PolicyDraft, Ibexa\\Contracts\\Core\\Repository\\Values\\User\\Policy given\.$#'
-			identifier: argument.type
-			count: 2
-			path: tests/integration/Core/Repository/Values/User/Limitation/OwnerLimitationTest.php
-
-		-
-			message: '#^Variable \$policy in PHPDoc tag @var does not match assigned variable \$removePolicy\.$#'
-			identifier: varTag.differentVariable
-			count: 2
-			path: tests/integration/Core/Repository/Values/User/Limitation/OwnerLimitationTest.php
-
-		-
 			message: '#^Cannot access property \$text on Ibexa\\Contracts\\Core\\FieldType\\Value\|null\.$#'
 			identifier: property.nonObject
 			count: 1

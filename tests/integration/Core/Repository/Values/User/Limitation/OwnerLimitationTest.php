@@ -34,42 +34,7 @@ class OwnerLimitationTest extends BaseLimitationTest
         $contentService = $repository->getContentService();
 
         /* BEGIN: Use Case */
-        $user = $this->createUserVersion1();
-
-        $roleService = $repository->getRoleService();
-
-        $role = $roleService->loadRoleByIdentifier('Editor');
-        $roleDraft = $roleService->createRoleDraft($role);
-        // Search for the new policy instance
-        /** @var PolicyDraft $policy */
-        $removePolicy = null;
-        foreach ($roleDraft->getPolicies() as $policy) {
-            if ('content' != $policy->module || 'remove' != $policy->function) {
-                continue;
-            }
-            $removePolicy = $policy;
-            break;
-        }
-
-        if (null === $removePolicy) {
-            self::fail('No content:remove policy found.');
-        }
-
-        // Only allow remove for the user's own content
-        $policyUpdate = $roleService->newPolicyUpdateStruct();
-        $policyUpdate->addLimitation(
-            new OwnerLimitation(
-                ['limitationValues' => [1]]
-            )
-        );
-        $roleService->updatePolicyByRoleDraft(
-            $roleDraft,
-            $removePolicy,
-            $policyUpdate
-        );
-        $roleService->publishRoleDraft($roleDraft);
-
-        $roleService->assignRoleToUser($role, $user);
+        $user = $this->createUserWithOwnerLimitation('remove');
 
         $content = $this->createWikiPage();
 
@@ -101,42 +66,7 @@ class OwnerLimitationTest extends BaseLimitationTest
         $contentService = $repository->getContentService();
 
         /* BEGIN: Use Case */
-        $user = $this->createUserVersion1();
-
-        $roleService = $repository->getRoleService();
-
-        $role = $roleService->loadRoleByIdentifier('Editor');
-        $roleDraft = $roleService->createRoleDraft($role);
-        // Search for the new policy instance
-        /** @var PolicyDraft $policy */
-        $removePolicy = null;
-        foreach ($roleDraft->getPolicies() as $policy) {
-            if ('content' != $policy->module || 'remove' != $policy->function) {
-                continue;
-            }
-            $removePolicy = $policy;
-            break;
-        }
-
-        if (null === $removePolicy) {
-            self::fail('No content:remove policy found.');
-        }
-
-        // Only allow remove for the user's own content
-        $policyUpdate = $roleService->newPolicyUpdateStruct();
-        $policyUpdate->addLimitation(
-            new OwnerLimitation(
-                ['limitationValues' => [1]]
-            )
-        );
-        $roleService->updatePolicyByRoleDraft(
-            $roleDraft,
-            $removePolicy,
-            $policyUpdate
-        );
-        $roleService->publishRoleDraft($roleDraft);
-
-        $roleService->assignRoleToUser($role, $user);
+        $user = $this->createUserWithOwnerLimitation('remove');
 
         $content = $this->createWikiPage();
 
@@ -160,7 +90,7 @@ class OwnerLimitationTest extends BaseLimitationTest
         // Content is created (and owned) by the currently logged in admin user
         $content = $this->createWikiPage();
 
-        $user = $this->createUserWithVersionRemoveOwnerLimitation();
+        $user = $this->createUserWithOwnerLimitation('versionremove');
 
         $permissionResolver->setCurrentUserReference($user);
 
@@ -192,7 +122,7 @@ class OwnerLimitationTest extends BaseLimitationTest
         $content = $this->createWikiPage();
         $draft = $contentService->createContentDraft($content->getContentInfo());
 
-        $user = $this->createUserWithVersionRemoveOwnerLimitation();
+        $user = $this->createUserWithOwnerLimitation('versionremove');
 
         $permissionResolver->setCurrentUserReference($user);
 
@@ -210,7 +140,7 @@ class OwnerLimitationTest extends BaseLimitationTest
         $contentService = $repository->getContentService();
         $adminUser = $permissionResolver->getCurrentUserReference();
 
-        $user = $this->createUserWithVersionRemoveOwnerLimitation();
+        $user = $this->createUserWithOwnerLimitation('versionremove');
 
         /* BEGIN: Use Case */
         // $user creates a never published Content item
@@ -247,7 +177,7 @@ class OwnerLimitationTest extends BaseLimitationTest
 
         $content = $this->createWikiPage();
 
-        $user = $this->createUserWithVersionRemoveOwnerLimitation();
+        $user = $this->createUserWithOwnerLimitation('versionremove');
 
         $permissionResolver->setCurrentUserReference($user);
 
@@ -271,7 +201,7 @@ class OwnerLimitationTest extends BaseLimitationTest
 
         $content = $this->createWikiPage();
 
-        $user = $this->createUserWithVersionRemoveOwnerLimitation();
+        $user = $this->createUserWithOwnerLimitation('versionremove');
 
         $permissionResolver->setCurrentUserReference($user);
 
@@ -285,9 +215,9 @@ class OwnerLimitationTest extends BaseLimitationTest
 
     /**
      * Creates a user assigned to the Editor role, restricted so that the
-     * content:versionremove policy only applies to versions the user created themselves.
+     * content/$function policy only applies with the Owner limitation set to self.
      */
-    private function createUserWithVersionRemoveOwnerLimitation(): User
+    private function createUserWithOwnerLimitation(string $function): User
     {
         $repository = $this->getRepository();
         $roleService = $repository->getRoleService();
@@ -297,21 +227,20 @@ class OwnerLimitationTest extends BaseLimitationTest
         $role = $roleService->loadRoleByIdentifier('Editor');
         $roleDraft = $roleService->createRoleDraft($role);
         // Search for the new policy instance
-        $versionRemovePolicy = null;
+        $limitedPolicy = null;
         /** @var PolicyDraft $policy */
         foreach ($roleDraft->getPolicies() as $policy) {
-            if ('content' != $policy->module || 'versionremove' != $policy->function) {
+            if ('content' !== $policy->module || $function !== $policy->function) {
                 continue;
             }
-            $versionRemovePolicy = $policy;
+            $limitedPolicy = $policy;
             break;
         }
 
-        if (null === $versionRemovePolicy) {
-            self::fail('No content:versionremove policy found.');
+        if (null === $limitedPolicy) {
+            self::fail(sprintf('No content:%s policy found.', $function));
         }
 
-        // Only allow version removal for versions the current user created themselves
         $policyUpdate = $roleService->newPolicyUpdateStruct();
         $policyUpdate->addLimitation(
             new OwnerLimitation(
@@ -320,7 +249,7 @@ class OwnerLimitationTest extends BaseLimitationTest
         );
         $roleService->updatePolicyByRoleDraft(
             $roleDraft,
-            $versionRemovePolicy,
+            $limitedPolicy,
             $policyUpdate
         );
         $roleService->publishRoleDraft($roleDraft);
