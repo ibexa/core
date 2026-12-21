@@ -974,8 +974,10 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
         $this->assertContainerBuilderHasParameter('dfs_config_loaded', true);
     }
 
-    private function loadWithDFSEnabled(?string $databaseDriver, ?string $dfsDatabaseDriver): void
-    {
+    private function loadWithDFSEnabled(
+        ?string $databaseDriver,
+        ?string $dfsDatabaseDriver
+    ): void {
         $this->container->setParameter('kernel.project_dir', __DIR__ . '/Fixtures/DFSProject');
         $this->container->setParameter('database_charset', 'utf8mb4');
         $this->container->setParameter('database_collation', 'utf8mb4_unicode_520_ci');
