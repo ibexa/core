@@ -5287,12 +5287,6 @@ parameters:
 			path: src/lib/FieldType/Image/AliasCleanerInterface.php
 
 		-
-			message: '#^Cannot access offset ''id'' on array\|bool\|float\|int\|string\.$#'
-			identifier: offsetAccess.nonOffsetAccessible
-			count: 1
-			path: src/lib/FieldType/Image/ImageStorage.php
-
-		-
 			message: '#^Cannot access offset ''imageId'' on array\|bool\|float\|int\|string\.$#'
 			identifier: offsetAccess.nonOffsetAccessible
 			count: 1
@@ -5331,12 +5325,6 @@ parameters:
 		-
 			message: '#^Method Ibexa\\Core\\FieldType\\Image\\ImageStorage\:\:getFieldData\(\) has no return type specified\.$#'
 			identifier: missingType.return
-			count: 1
-			path: src/lib/FieldType/Image/ImageStorage.php
-
-		-
-			message: '#^Parameter \#1 \.\.\.\$arrays of function array_merge expects array, array\|bool\|float\|int\|string given\.$#'
-			identifier: argument.type
 			count: 1
 			path: src/lib/FieldType/Image/ImageStorage.php
 
