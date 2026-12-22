@@ -1,1 +1,3 @@
-# dummy file for \Ibexa\Tests\Bundle\Core\DependencyInjection\IbexaCoreExtensionTest::testConfigurePlatformShDFS
+# dummy file for \Ibexa\Tests\Bundle\Core\DependencyInjection\IbexaCoreExtensionTest, loaded when DFS is enabled
+parameters:
+    dfs_config_loaded: true

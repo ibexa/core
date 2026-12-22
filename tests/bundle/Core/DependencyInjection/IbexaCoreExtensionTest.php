@@ -978,7 +978,7 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
         ?string $databaseDriver,
         ?string $dfsDatabaseDriver
     ): void {
-        $this->container->setParameter('kernel.project_dir', __DIR__ . '/Fixtures/DFSProject');
+        $this->container->setParameter('kernel.project_dir', __DIR__ . '/../Resources');
         $this->container->setParameter('database_charset', 'utf8mb4');
         $this->container->setParameter('database_collation', 'utf8mb4_unicode_520_ci');
         if ($databaseDriver !== null) {

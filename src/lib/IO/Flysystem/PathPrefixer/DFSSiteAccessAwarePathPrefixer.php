@@ -18,27 +18,14 @@ use const DIRECTORY_SEPARATOR;
  */
 final class DFSSiteAccessAwarePathPrefixer extends BaseSiteAccessAwarePathPrefixer
 {
-    private ConfigProcessor $configProcessor;
-
-    private string $rootDir;
-
-    private string $path;
-
-    private string $projectDir;
-
     public function __construct(
-        ConfigProcessor $configProcessor,
-        string $rootDir,
-        string $path,
-        string $projectDir,
+        private readonly ConfigProcessor $configProcessor,
+        private readonly string $rootDir,
+        private readonly string $path,
+        private readonly string $projectDir,
         string $separator = DIRECTORY_SEPARATOR
     ) {
         parent::__construct($separator);
-
-        $this->rootDir = $rootDir;
-        $this->path = $path;
-        $this->projectDir = $projectDir;
-        $this->configProcessor = $configProcessor;
     }
 
     protected function getSiteAccessAwarePathPrefix(): string
