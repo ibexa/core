@@ -16,6 +16,7 @@ use Ibexa\Core\FieldType\FieldType;
 use Ibexa\Core\FieldType\ValidationError;
 use Ibexa\Core\FieldType\Validator;
 use Ibexa\Core\FieldType\Value as BaseValue;
+use Ibexa\Core\IO\UrlDecorator;
 use JMS\TranslationBundle\Model\Message;
 use JMS\TranslationBundle\Translation\TranslationContainerInterface;
 
@@ -60,16 +61,20 @@ class Type extends FieldType implements TranslationContainerInterface
     /** @var array<string> */
     private array $mimeTypes;
 
+    private ?UrlDecorator $urlDecorator;
+
     /**
      * @param array<Validator> $validators
      * @param array<string> $mimeTypes
      */
     public function __construct(
         array $validators,
-        array $mimeTypes = []
+        array $mimeTypes = [],
+        ?UrlDecorator $urlDecorator = null
     ) {
         $this->validators = $validators;
         $this->mimeTypes = $mimeTypes;
+        $this->urlDecorator = $urlDecorator;
     }
 
     /**
@@ -440,9 +445,7 @@ class Type extends FieldType implements TranslationContainerInterface
                 'fileSize' => (isset($fieldValue->data['fileSize'])
                     ? $fieldValue->data['fileSize']
                     : null),
-                'uri' => (isset($fieldValue->data['uri'])
-                    ? $fieldValue->data['uri']
-                    : null),
+                'uri' => $this->getUri($fieldValue->data),
                 'imageId' => (isset($fieldValue->data['imageId'])
                     ? $fieldValue->data['imageId']
                     : null),
@@ -458,6 +461,24 @@ class Type extends FieldType implements TranslationContainerInterface
         );
 
         return $result;
+    }
+
+    /**
+     * Returns the image URI built with the URL prefix of the current SiteAccess.
+     *
+     * @param mixed $data
+     */
+    private function getUri($data): ?string
+    {
+        if (!is_array($data)) {
+            return null;
+        }
+
+        if ($this->urlDecorator !== null && isset($data[ImageStorage::UNDECORATED_URI_KEY])) {
+            return $this->urlDecorator->decorate($data[ImageStorage::UNDECORATED_URI_KEY]);
+        }
+
+        return $data['uri'] ?? null;
     }
 
     public function valuesEqual(
