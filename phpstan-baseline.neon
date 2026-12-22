@@ -4921,20 +4921,8 @@ parameters:
 			path: src/bundle/IO/BinaryStreamResponse.php
 
 		-
-			message: '#^Parameter \#1 \$file of method Ibexa\\Bundle\\IO\\BinaryStreamResponse\:\:setFile\(\) expects SplFileInfo\|string, Ibexa\\Core\\IO\\Values\\BinaryFile given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/bundle/IO/BinaryStreamResponse.php
-
-		-
 			message: '#^Parameter \#1 \$string of function substr expects string, string\|null given\.$#'
 			identifier: argument.type
-			count: 1
-			path: src/bundle/IO/BinaryStreamResponse.php
-
-		-
-			message: '#^Property Ibexa\\Bundle\\IO\\BinaryStreamResponse\:\:\$file \(Ibexa\\Core\\IO\\Values\\BinaryFile\) does not accept SplFileInfo\|string\.$#'
-			identifier: assign.propertyType
 			count: 1
 			path: src/bundle/IO/BinaryStreamResponse.php
 
