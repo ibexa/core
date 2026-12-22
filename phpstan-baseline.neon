@@ -23833,24 +23833,6 @@ parameters:
 			path: src/lib/Repository/Helper/NameSchemaService.php
 
 		-
-			message: '#^Argument of an invalid type array\<int, Ibexa\\Contracts\\Core\\Repository\\Values\\Content\\Relation\>\|Ibexa\\Contracts\\Core\\Repository\\Values\\Content\\Relation supplied for foreach, only iterables are supported\.$#'
-			identifier: foreach.nonIterable
-			count: 1
-			path: src/lib/Repository/Helper/RelationProcessor.php
-
-		-
-			message: '#^Cannot access property \$destinationContentInfo on array\<int, Ibexa\\Contracts\\Core\\Repository\\Values\\Content\\Relation\>\|Ibexa\\Contracts\\Core\\Repository\\Values\\Content\\Relation\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: src/lib/Repository/Helper/RelationProcessor.php
-
-		-
-			message: '#^Cannot access property \$id on array\<int, Ibexa\\Contracts\\Core\\Repository\\Values\\Content\\Relation\>\|Ibexa\\Contracts\\Core\\Repository\\Values\\Content\\Relation\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: src/lib/Repository/Helper/RelationProcessor.php
-
-		-
 			message: '#^Cannot call method error\(\) on Psr\\Log\\LoggerInterface\|null\.$#'
 			identifier: method.nonObject
 			count: 1
