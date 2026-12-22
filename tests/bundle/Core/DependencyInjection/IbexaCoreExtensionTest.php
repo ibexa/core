@@ -30,6 +30,7 @@ use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\Compiler\CheckExceptionOnInvalidReferenceBehaviorPass;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\DependencyInjection\Exception\ParameterNotFoundException;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 use Symfony\Component\Yaml\Yaml;
 
@@ -985,6 +986,77 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
             $_SERVER['PLATFORM_ROUTES'],
             $_SERVER['PLATFORM_PROJECT_ENTROPY']
         );
+    }
+
+    /**
+     * @dataProvider provideSessionEnvironmentVariables
+     */
+    public function testSessionEnvironmentVariableIsUsedAsGiven(
+        string $variable,
+        string $parameter,
+        string $value,
+        string $expected
+    ): void {
+        $_SERVER[$variable] = $value;
+        $_ENV['IBX_TEST_REDIS_PASSWORD'] = $_SERVER['IBX_TEST_REDIS_PASSWORD'] = 'Ab%2Bc';
+        $this->container->setParameter('app.session_dir', '/srv/sessions');
+        $this->container->setParameter('ab.session_dir', '/srv/ab');
+
+        try {
+            $this->load();
+            // Like a parameter another extension defines in its load(), after IbexaCoreExtension::prepend()
+            $this->container->setParameter('app.loaded_dir', '/srv/loaded');
+
+            $parameterBag = $this->container->getParameterBag();
+            self::assertSame(
+                $expected,
+                $parameterBag->unescapeValue($this->container->resolveEnvPlaceholders(
+                    $parameterBag->resolveValue($this->container->getParameter($parameter)),
+                    true
+                ))
+            );
+        } finally {
+            unset($_SERVER[$variable], $_ENV['IBX_TEST_REDIS_PASSWORD'], $_SERVER['IBX_TEST_REDIS_PASSWORD']);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string}>
+     */
+    public function provideSessionEnvironmentVariables(): iterable
+    {
+        $savePaths = [
+            'with a URL-encoded password' => ['tcp://redis:6379?auth=Ab%2Bc%2Fd%3De1', 'tcp://redis:6379?auth=Ab%2Bc%2Fd%3De1'],
+            'with a single percent sign' => ['/var/sessions/100%', '/var/sessions/100%'],
+            'with an escaped percent sign' => ['/var/sessions/a%%b', '/var/sessions/a%b'],
+            'referencing kernel parameters' => ['%kernel.project_dir%/var/sessions/%kernel.environment%', './var/sessions/unit'],
+            'referencing a configured parameter' => ['%app.session_dir%/ibexa', '/srv/sessions/ibexa'],
+            'referencing a parameter defined later' => ['%app.loaded_dir%/ibexa', '/srv/loaded/ibexa'],
+            'referencing a configured parameter named like an encoded character' => ['%ab.session_dir%/ibexa', '/srv/ab/ibexa'],
+            'with an encoded character right before a reference' => ['/srv/a%2B%kernel.environment%', '/srv/a%2Bunit'],
+            'with an encoded character before a reference' => ['/srv/a%20b/%kernel.environment%', '/srv/a%20b/unit'],
+            'with a URL-encoded password before an environment variable' => ['tcp://redis:6379?auth=p%40ss&prefix=%env(IBX_TEST_REDIS_PASSWORD)%', 'tcp://redis:6379?auth=p%40ss&prefix=Ab%2Bc'],
+            'referencing an environment variable' => ['tcp://redis:6379?auth=%env(IBX_TEST_REDIS_PASSWORD)%', 'tcp://redis:6379?auth=Ab%2Bc'],
+        ];
+        foreach ($savePaths as $name => [$value, $expected]) {
+            yield 'save path ' . $name => ['SESSION_SAVE_PATH', 'ibexa.session.save_path', $value, $expected];
+        }
+
+        yield 'handler DSN with a URL-encoded password' => ['SESSION_HANDLER_ID', 'ibexa.session.handler_id', 'redis://user:p%40ss%2Fw@redis:6379', 'redis://user:p%40ss%2Fw@redis:6379'];
+    }
+
+    public function testSessionSavePathReferencingUnknownParameterStillFails(): void
+    {
+        $_SERVER['SESSION_SAVE_PATH'] = '%kernel.project_dri%/var/sessions';
+
+        try {
+            $this->load();
+
+            $this->expectException(ParameterNotFoundException::class);
+            $this->container->getParameterBag()->resolveValue($this->container->getParameter('ibexa.session.save_path'));
+        } finally {
+            unset($_SERVER['SESSION_SAVE_PATH']);
+        }
     }
 
     /**
