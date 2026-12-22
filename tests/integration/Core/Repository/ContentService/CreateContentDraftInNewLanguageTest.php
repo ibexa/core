@@ -17,7 +17,7 @@ use Ibexa\Tests\Integration\Core\RepositoryTestCase;
  */
 final class CreateContentDraftInNewLanguageTest extends RepositoryTestCase
 {
-    private const NEW_LANGUAGE_CODE = 'ger-DE';
+    private const string NEW_LANGUAGE_CODE = 'ger-DE';
 
     public function testCreateContentDraftInNewLanguageWithEmptyNonTranslatableImage(): void
     {
@@ -48,12 +48,12 @@ final class CreateContentDraftInNewLanguageTest extends RepositoryTestCase
         $typeCreateStruct->names = ['eng-GB' => 'Empty non-translatable image'];
         $typeCreateStruct->nameSchema = '<name>';
 
-        $nameFieldCreateStruct = $contentTypeService->newFieldDefinitionCreateStruct('name', 'ezstring');
+        $nameFieldCreateStruct = $contentTypeService->newFieldDefinitionCreateStruct('name', 'ibexa_string');
         $nameFieldCreateStruct->position = 1;
         $nameFieldCreateStruct->isTranslatable = true;
         $typeCreateStruct->addFieldDefinition($nameFieldCreateStruct);
 
-        $imageFieldCreateStruct = $contentTypeService->newFieldDefinitionCreateStruct('image', 'ezimage');
+        $imageFieldCreateStruct = $contentTypeService->newFieldDefinitionCreateStruct('image', 'ibexa_image');
         $imageFieldCreateStruct->position = 2;
         $imageFieldCreateStruct->isTranslatable = false;
         $imageFieldCreateStruct->isRequired = false;
