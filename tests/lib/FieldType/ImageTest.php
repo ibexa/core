@@ -8,14 +8,18 @@
 namespace Ibexa\Tests\Core\FieldType;
 
 use Ibexa\Contracts\Core\IO\MimeTypeDetector;
+use Ibexa\Contracts\Core\Persistence\Content\FieldValue;
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\FieldType\FieldType;
+use Ibexa\Core\FieldType\Image\ImageStorage;
 use Ibexa\Core\FieldType\Image\Type as ImageType;
 use Ibexa\Core\FieldType\Image\Value as ImageValue;
 use Ibexa\Core\FieldType\ValidationError;
 use Ibexa\Core\FieldType\Validator\FileExtensionBlackListValidator;
 use Ibexa\Core\FieldType\Validator\ImageValidator;
+use Ibexa\Core\IO\IOConfigProvider;
+use Ibexa\Core\IO\UrlDecorator\AbsolutePrefix;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -479,6 +483,87 @@ class ImageTest extends FieldTypeTest
             ],
             // @todo: Provide REST upload tests
         ];
+    }
+
+    /**
+     * @dataProvider provideUrlPrefixes
+     */
+    public function testFromPersistenceValueBuildsUriWithCurrentUrlPrefix(
+        string $urlPrefix,
+        string $expectedUri
+    ): void {
+        $fieldType = new ImageType([], [], $this->createUrlDecorator($urlPrefix));
+
+        $value = $fieldType->fromPersistenceValue(
+            $this->createPersistenceValue([
+                'uri' => 'https://other-siteaccess.example.com/var/site/storage/images/1/2/3/image.jpg',
+                ImageStorage::UNDECORATED_URI_KEY => 'images/1/2/3/image.jpg',
+            ])
+        );
+
+        self::assertSame($expectedUri, $value->uri);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public function provideUrlPrefixes(): iterable
+    {
+        yield 'path prefix' => [
+            'var/site/storage',
+            '/var/site/storage/images/1/2/3/image.jpg',
+        ];
+
+        yield 'prefix with a host' => [
+            'https://static.example.com/var/site/storage',
+            'https://static.example.com/var/site/storage/images/1/2/3/image.jpg',
+        ];
+    }
+
+    public function testFromPersistenceValueKeepsStoredUriWithoutUndecoratedUri(): void
+    {
+        $fieldType = new ImageType([], [], $this->createUrlDecorator('https://static.example.com/var/site/storage'));
+
+        $value = $fieldType->fromPersistenceValue(
+            $this->createPersistenceValue(['uri' => '/var/site/storage/images/1/2/3/image.jpg'])
+        );
+
+        self::assertSame('/var/site/storage/images/1/2/3/image.jpg', $value->uri);
+    }
+
+    public function testFromPersistenceValueKeepsStoredUriWithoutUrlDecorator(): void
+    {
+        $fieldType = new ImageType([], []);
+
+        $value = $fieldType->fromPersistenceValue(
+            $this->createPersistenceValue([
+                'uri' => '/var/site/storage/images/1/2/3/image.jpg',
+                ImageStorage::UNDECORATED_URI_KEY => 'images/1/2/3/image.jpg',
+            ])
+        );
+
+        self::assertSame('/var/site/storage/images/1/2/3/image.jpg', $value->uri);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function createPersistenceValue(array $data): FieldValue
+    {
+        return new FieldValue([
+            'data' => $data + [
+                'id' => '1/2/3/image.jpg',
+                'fileName' => 'image.jpg',
+            ],
+        ]);
+    }
+
+    private function createUrlDecorator(string $urlPrefix): AbsolutePrefix
+    {
+        $ioConfigProvider = $this->createStub(IOConfigProvider::class);
+        $ioConfigProvider->method('getUrlPrefix')->willReturn($urlPrefix);
+
+        return new AbsolutePrefix($ioConfigProvider);
     }
 
     protected function provideFieldTypeIdentifier()

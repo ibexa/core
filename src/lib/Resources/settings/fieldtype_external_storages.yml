@@ -20,6 +20,7 @@ services:
             $aliasCleaner: '@Ibexa\Core\FieldType\Image\AliasCleanerInterface'
             $filePathNormalizer: '@Ibexa\Core\IO\FilePathNormalizerInterface'
             $fileExtensionBlackListValidator: '@Ibexa\Core\FieldType\Validator\FileExtensionBlackListValidator'
+            $urlDecorator: '@ibexa.core.io.default_url_decorator'
         tags:
             - {name: ibexa.field_type.storage.external.handler, alias: ezimage}
 

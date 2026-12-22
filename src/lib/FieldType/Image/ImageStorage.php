@@ -16,15 +16,22 @@ use Ibexa\Core\Base\Exceptions\ContentFieldValidationException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\FieldType\Image\ImageStorage\Gateway;
 use Ibexa\Core\FieldType\Validator\FileExtensionBlackListValidator;
+use Ibexa\Core\IO\Exception\InvalidBinaryPrefixException;
 use Ibexa\Core\IO\FilePathNormalizerInterface;
 use Ibexa\Core\IO\IOServiceInterface;
 use Ibexa\Core\IO\MetadataHandler;
+use Ibexa\Core\IO\UrlDecorator;
 
 /**
  * Converter for Image field type external storage.
  */
 class ImageStorage extends GatewayBasedStorage
 {
+    /**
+     * @internal
+     */
+    public const UNDECORATED_URI_KEY = 'undecoratedUri';
+
     /** @var IOServiceInterface */
     protected $ioService;
 
@@ -46,6 +53,8 @@ class ImageStorage extends GatewayBasedStorage
     /** @var FileExtensionBlackListValidator */
     protected $fileExtensionBlackListValidator;
 
+    private ?UrlDecorator $urlDecorator;
+
     public function __construct(
         StorageGatewayInterface $gateway,
         IOServiceInterface $ioService,
@@ -53,9 +62,11 @@ class ImageStorage extends GatewayBasedStorage
         MetadataHandler $imageSizeMetadataHandler,
         AliasCleanerInterface $aliasCleaner,
         FilePathNormalizerInterface $filePathNormalizer,
-        FileExtensionBlackListValidator $fileExtensionBlackListValidator
+        FileExtensionBlackListValidator $fileExtensionBlackListValidator,
+        ?UrlDecorator $urlDecorator = null
     ) {
         parent::__construct($gateway);
+        $this->urlDecorator = $urlDecorator;
         $this->ioService = $ioService;
         $this->pathGenerator = $pathGenerator;
         $this->imageSizeMetadataHandler = $imageSizeMetadataHandler;
@@ -173,7 +184,30 @@ class ImageStorage extends GatewayBasedStorage
             $field->value->data['id'] = $binaryFile->id;
             $field->value->data['fileSize'] = $binaryFile->size;
             $field->value->data['uri'] = $binaryFile->uri;
+
+            $undecoratedUri = $this->undecorateUri($binaryFile->uri);
+            if ($undecoratedUri !== null) {
+                $field->value->data[self::UNDECORATED_URI_KEY] = $undecoratedUri;
+            }
         }
+    }
+
+    /**
+     * Returns the URI without the SiteAccess-aware URL prefix or null if the URL decorator alone cannot rebuild the URI.
+     */
+    private function undecorateUri(?string $uri): ?string
+    {
+        if ($this->urlDecorator === null || $uri === null) {
+            return null;
+        }
+
+        try {
+            $undecoratedUri = $this->urlDecorator->undecorate($uri);
+        } catch (InvalidBinaryPrefixException $e) {
+            return null;
+        }
+
+        return $this->urlDecorator->decorate($undecoratedUri) === $uri ? $undecoratedUri : null;
     }
 
     public function deleteFieldData(
