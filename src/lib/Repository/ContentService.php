@@ -1888,6 +1888,7 @@ class ContentService implements ContentServiceInterface
      * @throws \Ibexa\Contracts\Core\Repository\Exceptions\BadStateException if the version is in
      *         published state or is a last version of Content in non draft state
      * @throws \Ibexa\Contracts\Core\Repository\Exceptions\UnauthorizedException if the user is not allowed to remove this version
+     * @throws APINotFoundException if the version no longer exists
      *
      * @param APIVersionInfo $versionInfo
      */
@@ -1895,18 +1896,15 @@ class ContentService implements ContentServiceInterface
     {
         $contentHandler = $this->persistenceHandler->contentHandler();
 
+        // Reload the Version, as the given VersionInfo might be stale (e.g. the draft has been published since)
+        $versionInfo = $this->contentDomainMapper->buildVersionInfoDomainObject(
+            $contentHandler->loadVersionInfo($versionInfo->getContentInfo()->getId(), $versionInfo->getVersionNo())
+        );
+
         if ($versionInfo->isPublished()) {
             throw new BadStateException(
                 '$versionInfo',
                 'The Version is published and cannot be removed'
-            );
-        }
-
-        if (!$this->permissionResolver->canUser('content', 'versionremove', $versionInfo)) {
-            throw new UnauthorizedException(
-                'content',
-                'versionremove',
-                ['contentId' => $versionInfo->contentInfo->id, 'versionNo' => $versionInfo->versionNo]
             );
         }
 
@@ -1916,6 +1914,16 @@ class ContentService implements ContentServiceInterface
             2
         );
         $versionsCount = count($versionList);
+
+        // Removing the last Version removes the whole Content item, so it's not a plain Version removal
+        $targets = $versionsCount > 1 ? [new Target\VersionRemoval()] : [];
+        if (!$this->permissionResolver->canUser('content', 'versionremove', $versionInfo, $targets)) {
+            throw new UnauthorizedException(
+                'content',
+                'versionremove',
+                ['contentId' => $versionInfo->contentInfo->id, 'versionNo' => $versionInfo->versionNo]
+            );
+        }
 
         if ($versionsCount === 1 && !$versionInfo->isDraft()) {
             throw new BadStateException(
