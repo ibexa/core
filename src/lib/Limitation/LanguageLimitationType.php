@@ -124,7 +124,7 @@ class LanguageLimitationType implements SPITargetAwareLimitationType
                 "limitationValues[] => '%languageCodes%' translation(s) do not exist",
                 null,
                 [
-                    'languageCodes' => implode(', ', $missingLanguages),
+                    '%languageCodes%' => implode(', ', $missingLanguages),
                 ]
             );
         }

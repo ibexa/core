@@ -32,6 +32,7 @@ services:
         lazy: true
         tags:
             - { name: ibexa.site.config.resolver, priority: 50 }
+            - { name: kernel.reset, method: reset }
 
     Ibexa\Bundle\Core\DependencyInjection\Configuration\ConfigResolver\StaticSiteAccessConfigResolver:
         arguments:
@@ -43,6 +44,7 @@ services:
         lazy: true
         tags:
             - { name: ibexa.site.config.resolver, priority: 100 }
+            - { name: kernel.reset, method: reset }
 
     Ibexa\Bundle\Core\DependencyInjection\Configuration\ConfigResolver\GlobalScopeConfigResolver:
         arguments:
@@ -111,6 +113,7 @@ services:
             $controllerChecker: '@Ibexa\Core\MVC\Symfony\View\CustomLocationControllerChecker'
             $debugMode: '%kernel.debug%'
             $logger: '@logger'
+            $eventDispatcher: '@event_dispatcher'
         tags:
             - { name: controller.service_arguments }
 

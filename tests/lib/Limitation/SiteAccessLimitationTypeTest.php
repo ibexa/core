@@ -13,6 +13,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\SiteAccessLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
+use Ibexa\Core\FieldType\ValidationError;
 use Ibexa\Core\Limitation\SiteAccessLimitationType;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
@@ -184,6 +185,35 @@ class SiteAccessLimitationTypeTest extends Base
     ) {
         $validationErrors = $limitationType->validate($limitation);
         self::assertCount($errorCount, $validationErrors);
+    }
+
+    /**
+     * @depends testConstruct
+     */
+    public function testValidateErrorMessage(SiteAccessLimitationType $limitationType): void
+    {
+        $limitation = new SiteAccessLimitation(
+            [
+                'limitationValues' => [
+                    sprintf('%u', crc32('eng')),
+                    '2339567439',
+                ],
+            ]
+        );
+
+        self::assertEquals(
+            [
+                new ValidationError(
+                    '$limitationValue->limitationValues[%key%] => Invalid SiteAccess value "%value%"',
+                    null,
+                    [
+                        '%value%' => '2339567439',
+                        '%key%' => 1,
+                    ]
+                ),
+            ],
+            $limitationType->validate($limitation)
+        );
     }
 
     /**

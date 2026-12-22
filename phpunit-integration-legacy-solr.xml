@@ -35,6 +35,7 @@
       <exclude>tests/integration/Core/Repository/ContentService/ContentUpdateAfterAddingFieldDefinitionTest.php</exclude>
       <exclude>tests/integration/Core/Repository/ContentService/UpdateContentTest.php</exclude>
       <exclude>tests/integration/Core/Repository/ContentService/ImageAssetTest.php</exclude>
+      <exclude>tests/integration/Core/Repository/ContentService/CreateContentDraftInNewLanguageTest.php</exclude>
       <exclude>tests/integration/Core/Repository/ContentService/LoadVersionInfoTest.php</exclude>
       <exclude>tests/integration/Core/Repository/ContentService/DeleteContentTest.php</exclude>
       <exclude>tests/integration/Core/Repository/ContentService/MaxLanguagesContentServiceTest.php</exclude>
@@ -44,6 +45,12 @@
       <exclude>tests/integration/Core/Repository/KeywordFieldCriterionTest.php</exclude>
       <exclude>tests/integration/Core/Repository/UserService</exclude>
       <exclude>tests/integration/Core/SchemaAlignmentTest.php</exclude>
+      <exclude>tests/integration/Core/Repository/Permission/PermissionResolverResetTest.php</exclude>
+      <exclude>tests/integration/Core/MVC/Symfony/SiteAccess/RouterResetTest.php</exclude>
+      <exclude>tests/integration/Core/MVC/Symfony/SiteAccess/SiteAccessServiceResetTest.php</exclude>
+      <exclude>tests/integration/Core/MVC/Symfony/SiteAccess/ConfigResolverResetTest.php</exclude>
+      <exclude>tests/integration/Core/MVC/Symfony/Controller/Content/PreviewControllerScopeRestoreTest.php</exclude>
+      <exclude>tests/integration/Core/TranslationTest.php</exclude>
     </testsuite>
   </testsuites>
 </phpunit>

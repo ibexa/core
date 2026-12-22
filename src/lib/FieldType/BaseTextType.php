@@ -67,6 +67,7 @@ abstract class BaseTextType extends FieldType
         string $validatorIdentifier
     ): ValidationError {
         return new ValidationError(
+            /** @Ignore */
             "Validator '$parameterName' is unknown",
             null,
             [

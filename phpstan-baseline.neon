@@ -3325,12 +3325,6 @@ parameters:
 			path: src/bundle/Core/Imagine/PlaceholderProvider/GenericProvider.php
 
 		-
-			message: '#^Parameter \#2 \$font of method Imagine\\Draw\\DrawerInterface\:\:text\(\) expects Imagine\\Image\\AbstractFont, Imagine\\Image\\FontInterface given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/bundle/Core/Imagine/PlaceholderProvider/GenericProvider.php
-
-		-
 			message: '#^Parameter \#2 \$height of class Imagine\\Image\\Box constructor expects int, int\|null given\.$#'
 			identifier: argument.type
 			count: 1
@@ -6061,12 +6055,6 @@ parameters:
 			path: src/lib/FieldType/Image/AliasCleanerInterface.php
 
 		-
-			message: '#^Cannot access offset ''id'' on array\|bool\|float\|int\|string\.$#'
-			identifier: offsetAccess.nonOffsetAccessible
-			count: 1
-			path: src/lib/FieldType/Image/ImageStorage.php
-
-		-
 			message: '#^Cannot access offset ''imageId'' on array\|bool\|float\|int\|string\.$#'
 			identifier: offsetAccess.nonOffsetAccessible
 			count: 1
@@ -6105,12 +6093,6 @@ parameters:
 		-
 			message: '#^Method Ibexa\\Core\\FieldType\\Image\\ImageStorage\:\:getFieldData\(\) has no return type specified\.$#'
 			identifier: missingType.return
-			count: 1
-			path: src/lib/FieldType/Image/ImageStorage.php
-
-		-
-			message: '#^Parameter \#1 \.\.\.\$arrays of function array_merge expects array, array\|bool\|float\|int\|string given\.$#'
-			identifier: argument.type
 			count: 1
 			path: src/lib/FieldType/Image/ImageStorage.php
 
@@ -7279,12 +7261,6 @@ parameters:
 			path: src/lib/Helper/ContentPreviewHelper.php
 
 		-
-			message: '#^Property Ibexa\\Core\\Helper\\ContentPreviewHelper\:\:\$originalSiteAccess \(Ibexa\\Core\\MVC\\Symfony\\SiteAccess\) does not accept Ibexa\\Core\\MVC\\Symfony\\SiteAccess\|null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: src/lib/Helper/ContentPreviewHelper.php
-
-		-
 			message: '#^Cannot access property \$fieldTypeIdentifier on Ibexa\\Contracts\\Core\\Repository\\Values\\ContentType\\FieldDefinition\|null\.$#'
 			identifier: property.nonObject
 			count: 1
@@ -8371,12 +8347,6 @@ parameters:
 			path: src/lib/MVC/Symfony/SiteAccess/Router.php
 
 		-
-			message: '#^Method Ibexa\\Core\\MVC\\Symfony\\SiteAccess\\Router\:\:doMatch\(\) is unused\.$#'
-			identifier: method.unused
-			count: 1
-			path: src/lib/MVC/Symfony/SiteAccess/Router.php
-
-		-
 			message: '#^Method Ibexa\\Core\\MVC\\Symfony\\SiteAccess\\Router\:\:matchByName\(\) should return Ibexa\\Core\\MVC\\Symfony\\SiteAccess\|null but returns object\.$#'
 			identifier: return.type
 			count: 1
@@ -8389,26 +8359,8 @@ parameters:
 			path: src/lib/MVC/Symfony/SiteAccess/Router.php
 
 		-
-			message: '#^Property Ibexa\\Core\\MVC\\Symfony\\SiteAccess\\Router\:\:\$siteAccess \(Ibexa\\Core\\MVC\\Symfony\\SiteAccess\) does not accept Ibexa\\Core\\MVC\\Symfony\\SiteAccess\|null\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: src/lib/MVC/Symfony/SiteAccess/Router.php
-
-		-
-			message: '#^Property Ibexa\\Core\\MVC\\Symfony\\SiteAccess\\Router\:\:\$siteAccess \(Ibexa\\Core\\MVC\\Symfony\\SiteAccess\) in isset\(\) is not nullable\.$#'
-			identifier: isset.property
-			count: 1
-			path: src/lib/MVC/Symfony/SiteAccess/Router.php
-
-		-
 			message: '#^Property Ibexa\\Core\\MVC\\Symfony\\SiteAccess\\Router\:\:\$siteAccessesConfiguration type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
-			count: 1
-			path: src/lib/MVC/Symfony/SiteAccess/Router.php
-
-		-
-			message: '#^Unreachable statement \- code above always terminates\.$#'
-			identifier: deadCode.unreachable
 			count: 1
 			path: src/lib/MVC/Symfony/SiteAccess/Router.php
 
@@ -11854,12 +11806,6 @@ parameters:
 			message: '#^Method Ibexa\\Core\\Persistence\\Legacy\\Content\\Language\\CachingHandler\:\:update\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/lib/Persistence/Legacy/Content/Language/CachingHandler.php
-
-		-
-			message: '#^Parameter \#1 \$languages of method Ibexa\\Core\\Persistence\\Legacy\\Content\\Language\\CachingHandler\:\:storeCache\(\) expects array, iterable\<Ibexa\\Contracts\\Core\\Persistence\\Content\\Language\> given\.$#'
-			identifier: argument.type
-			count: 2
 			path: src/lib/Persistence/Legacy/Content/Language/CachingHandler.php
 
 		-
@@ -16729,12 +16675,6 @@ parameters:
 			path: src/lib/Repository/Permission/PermissionResolver.php
 
 		-
-			message: '#^Property Ibexa\\Core\\Repository\\Permission\\PermissionResolver\:\:\$currentUserRef \(Ibexa\\Contracts\\Core\\Repository\\Values\\User\\UserReference\) in empty\(\) is not falsy\.$#'
-			identifier: empty.property
-			count: 1
-			path: src/lib/Repository/Permission/PermissionResolver.php
-
-		-
 			message: '#^Property Ibexa\\Core\\Repository\\Permission\\PermissionResolver\:\:\$policyMap type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
@@ -17642,12 +17582,6 @@ parameters:
 
 		-
 			message: '#^Method Ibexa\\Core\\Repository\\Validator\\UserPasswordValidator\:\:__construct\(\) has parameter \$constraints with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/lib/Repository/Validator/UserPasswordValidator.php
-
-		-
-			message: '#^Method Ibexa\\Core\\Repository\\Validator\\UserPasswordValidator\:\:createValidationError\(\) has parameter \$values with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
 			path: src/lib/Repository/Validator/UserPasswordValidator.php

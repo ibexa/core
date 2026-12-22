@@ -83,7 +83,7 @@ class BlockingLimitationType implements SPILimitationTypeInterface
                 "\$limitationValue->limitationValues for '%identifier%' Limitation can not be empty",
                 null,
                 [
-                    'identifier' => $limitationValue->getIdentifier(),
+                    '%identifier%' => $limitationValue->getIdentifier(),
                 ]
             );
         }

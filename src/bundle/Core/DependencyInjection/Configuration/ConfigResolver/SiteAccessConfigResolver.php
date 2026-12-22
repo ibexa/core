@@ -13,8 +13,9 @@ use Ibexa\Core\MVC\Symfony\Configuration\VersatileScopeInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessAware;
 use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessProviderInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
-abstract class SiteAccessConfigResolver implements VersatileScopeInterface, SiteAccessAware
+abstract class SiteAccessConfigResolver implements VersatileScopeInterface, SiteAccessAware, ResetInterface
 {
     /** @var SiteAccessProviderInterface */
     protected $siteAccessProvider;
@@ -22,7 +23,7 @@ abstract class SiteAccessConfigResolver implements VersatileScopeInterface, Site
     /** @var SiteAccess */
     protected $currentSiteAccess;
 
-    /** @var string */
+    /** @var string|null */
     protected $defaultScope;
 
     /** @var string */
@@ -96,6 +97,14 @@ abstract class SiteAccessConfigResolver implements VersatileScopeInterface, Site
     public function setSiteAccess(?SiteAccess $siteAccess = null): void
     {
         $this->currentSiteAccess = $siteAccess;
+    }
+
+    /**
+     * Falls back to the current SiteAccess, so a scope change doesn't outlive its request.
+     */
+    public function reset(): void
+    {
+        $this->defaultScope = null;
     }
 
     protected function isSiteAccessScope(string $scope): bool

@@ -16,6 +16,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\BlockingLimitation;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
+use Ibexa\Core\FieldType\ValidationError;
 use Ibexa\Core\Limitation\BlockingLimitationType;
 use Ibexa\Core\Repository\Values\Content\ContentCreateStruct;
 use Ibexa\Core\Repository\Values\Content\Location;
@@ -142,6 +143,25 @@ class BlockingLimitationTypeTest extends Base
 
         $validationErrors = $limitationType->validate($limitation);
         self::assertCount($errorCount, $validationErrors);
+    }
+
+    /**
+     * @depends testConstruct
+     */
+    public function testValidateErrorMessage(BlockingLimitationType $limitationType): void
+    {
+        self::assertEquals(
+            [
+                new ValidationError(
+                    "\$limitationValue->limitationValues for '%identifier%' Limitation can not be empty",
+                    null,
+                    [
+                        '%identifier%' => 'Test',
+                    ]
+                ),
+            ],
+            $limitationType->validate(new BlockingLimitation('Test', []))
+        );
     }
 
     /**

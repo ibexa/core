@@ -89,6 +89,11 @@ class ContentTypeDomainMapper extends ProxyAwareDomainMapper
                 $prioritizedLanguages
             );
         }
+        // Persistence returns field definitions in database or input order, and leaves equal positions unordered
+        usort(
+            $fieldDefinitions,
+            static fn (APIFieldDefinition $a, APIFieldDefinition $b): int => [$a->getPosition(), $a->getIdentifier()] <=> [$b->getPosition(), $b->getIdentifier()],
+        );
 
         return new ContentType(
             [
@@ -293,7 +298,11 @@ class ContentTypeDomainMapper extends ProxyAwareDomainMapper
         $validationErrors = [];
         if ($fieldDefinitionUpdateStruct->isSearchable && !$fieldType->isSearchable()) {
             $validationErrors[] = new ValidationError(
-                "FieldType '{$fieldDefinition->fieldTypeIdentifier}' is not searchable"
+                "FieldType '%fieldTypeIdentifier%' is not searchable",
+                null,
+                [
+                    '%fieldTypeIdentifier%' => $fieldDefinition->getFieldTypeIdentifier(),
+                ]
             );
         }
         $validationErrors = array_merge(
