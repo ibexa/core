@@ -860,9 +860,7 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
         $this->assertContainerBuilderHasService(QueryControllerContext::class);
     }
 
-    /**
-     * @dataProvider provideSessionEnvironmentVariables
-     */
+    #[DataProvider('provideSessionEnvironmentVariables')]
     public function testSessionEnvironmentVariableIsUsedAsGiven(
         string $variable,
         string $parameter,
@@ -895,7 +893,7 @@ class IbexaCoreExtensionTest extends AbstractExtensionTestCase
     /**
      * @return iterable<string, array{string, string, string, string}>
      */
-    public function provideSessionEnvironmentVariables(): iterable
+    public static function provideSessionEnvironmentVariables(): iterable
     {
         $savePaths = [
             'with a URL-encoded password' => ['tcp://redis:6379?auth=Ab%2Bc%2Fd%3De1', 'tcp://redis:6379?auth=Ab%2Bc%2Fd%3De1'],

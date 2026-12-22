@@ -10,11 +10,11 @@ namespace Ibexa\Tests\Integration\Core\Repository\ContentService;
 
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
 use Ibexa\Core\FieldType\Image\Value as ImageValue;
+use Ibexa\Core\Repository\ContentService;
 use Ibexa\Tests\Integration\Core\RepositoryTestCase;
+use PHPUnit\Framework\Attributes\CoversClass;
 
-/**
- * @covers \Ibexa\Contracts\Core\Repository\ContentService::createContentDraft
- */
+#[CoversClass(ContentService::class)]
 final class CreateContentDraftInNewLanguageTest extends RepositoryTestCase
 {
     private const string NEW_LANGUAGE_CODE = 'ger-DE';
