@@ -14,7 +14,6 @@ use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\FieldType\FieldType;
 use Ibexa\Core\FieldType\FieldTypeRegistry;
-use Ibexa\Core\FieldType\ValidationError;
 use Ibexa\Core\Repository\Mapper\ContentMapper;
 
 /**
@@ -78,11 +77,10 @@ final class ContentCreateStructValidator implements ContentValidator
 
                 if ($fieldType->isEmptyValue($fieldValue)) {
                     if ($fieldDefinition->isRequired) {
-                        $allFieldErrors[$fieldDefinition->id][$languageCode] = new ValidationError(
-                            "Value for required field definition '%identifier%' with language '%languageCode%' is empty",
-                            null,
-                            ['%identifier%' => $fieldDefinition->identifier, '%languageCode%' => $languageCode],
-                            'empty'
+                        $allFieldErrors[$fieldDefinition->id][$languageCode] = EmptyRequiredFieldValidationErrorFactory::create(
+                            $fieldDefinition,
+                            $languageCode,
+                            $contentCreateStruct->mainLanguageCode
                         );
                     }
                 } else {
