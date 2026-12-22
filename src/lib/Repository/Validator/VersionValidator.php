@@ -14,7 +14,6 @@ use Ibexa\Contracts\Core\Repository\Values\Content\VersionInfo;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\FieldType\FieldTypeRegistry;
-use Ibexa\Core\FieldType\ValidationError;
 
 /**
  * @internal Meant for internal use by Repository
@@ -61,6 +60,7 @@ final class VersionValidator implements ContentValidator
 
         $contentType = $content->getContentType();
         $languageCodes = !empty($context['translations']) ? $context['translations'] : $content->versionInfo->languageCodes;
+        $mainLanguageCode = $content->contentInfo->mainLanguageCode;
 
         $allFieldErrors = [];
 
@@ -74,16 +74,18 @@ final class VersionValidator implements ContentValidator
             );
 
             foreach ($languageCodes as $languageCode) {
-                $fieldValue = $content->getField($fieldDefinition->identifier, $languageCode)->value ?? $fieldDefinition->defaultValue;
+                // The main language value is decisive for a non-translatable field. A translation may still store
+                // a different one, e.g. from when the field was translatable, but it can no longer be edited.
+                $valueLanguageCode = $fieldDefinition->isTranslatable ? $languageCode : $mainLanguageCode;
+                $fieldValue = $content->getField($fieldDefinition->identifier, $valueLanguageCode)->value ?? $fieldDefinition->defaultValue;
                 $fieldValue = $fieldType->acceptValue($fieldValue);
 
                 if ($fieldType->isEmptyValue($fieldValue)) {
                     if ($fieldDefinition->isRequired) {
-                        $allFieldErrors[$fieldDefinition->id][$languageCode] = new ValidationError(
-                            "Value for required field definition '%identifier%' with language '%languageCode%' is empty",
-                            null,
-                            ['%identifier%' => $fieldDefinition->identifier, '%languageCode%' => $languageCode],
-                            'empty'
+                        $allFieldErrors[$fieldDefinition->id][$languageCode] = EmptyRequiredFieldValidationErrorFactory::create(
+                            $fieldDefinition,
+                            $languageCode,
+                            $mainLanguageCode
                         );
                     }
                 } else {
