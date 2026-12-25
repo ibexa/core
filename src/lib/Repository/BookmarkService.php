@@ -49,6 +49,11 @@ class BookmarkService implements BookmarkServiceInterface
     {
         $loadedLocation = $this->repository->getLocationService()->loadLocation($location->id);
 
+        if ($loadedLocation->getDepth() === 0) {
+            // The virtual root holds no content item, so its bookmark would never be listed
+            throw new InvalidArgumentException('$location', 'The virtual root Location cannot be bookmarked.');
+        }
+
         if ($this->isBookmarked($loadedLocation)) {
             throw new InvalidArgumentException('$location', 'Location is already bookmarked.');
         }

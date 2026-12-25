@@ -27,7 +27,7 @@ interface BookmarkService
      *
      * @param Location $location
      *
-     * @throws InvalidArgumentException When location is already bookmarked
+     * @throws InvalidArgumentException When location is already bookmarked or is the virtual root of the content tree
      * @throws UnauthorizedException If the current user user is not allowed to create bookmark
      * @throws NotFoundException
      */
