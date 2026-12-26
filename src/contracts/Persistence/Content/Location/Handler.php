@@ -136,6 +136,14 @@ interface Handler
     public function getSubtreeSize(string $path): int;
 
     /**
+     * Returns the IDs of the content items referenced by the current versions of the content items located in the subtree
+     * of the given path (including its root).
+     *
+     * @return list<int>
+     */
+    public function loadSubtreeRelationDestinationIds(string $path): array;
+
+    /**
      * Moves location identified by $sourceId into new parent identified by $destinationParentId.
      *
      * Performs a full move of the location identified by $sourceId to a new

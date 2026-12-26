@@ -14,6 +14,7 @@ use Doctrine\DBAL\Query\QueryBuilder;
 use Ibexa\Contracts\Core\Persistence\Content\Location;
 use Ibexa\Contracts\Core\Persistence\Content\Location\CreateStruct;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
+use Ibexa\Core\Persistence\Legacy\Content\Gateway as ContentGateway;
 use Ibexa\Core\Persistence\Legacy\Content\Location\Gateway;
 use Ibexa\Core\Persistence\Legacy\Content\Location\Gateway\DoctrineDatabase;
 use Ibexa\Core\Search\Legacy\Content;
@@ -1615,6 +1616,33 @@ class DoctrineDatabaseTest extends LanguageAwareTestCase
                 77,
                 ['is_hidden', 'is_invisible']
             )
+        );
+    }
+
+    public function testLoadSubtreeRelationDestinationIdsUsesCurrentVersionsOnly(): void
+    {
+        $this->insertDatabaseFixture(__DIR__ . '/_fixtures/full_example_tree.php');
+        $connection = $this->getDatabaseConnection();
+        // located at /1/2/77/78/
+        $connection->insert(ContentGateway::CONTENT_ITEM_TABLE, ['id' => 76, 'current_version' => 2]);
+        $destinationIdsByVersion = [
+            1 => [201, 202], // archived
+            2 => [202, 203], // current
+            3 => [203, 204], // draft
+        ];
+        foreach ($destinationIdsByVersion as $versionNo => $destinationIds) {
+            foreach ($destinationIds as $destinationId) {
+                $connection->insert(ContentGateway::CONTENT_RELATION_TABLE, [
+                    'from_contentobject_id' => 76,
+                    'from_contentobject_version' => $versionNo,
+                    'to_contentobject_id' => $destinationId,
+                ]);
+            }
+        }
+
+        self::assertEqualsCanonicalizing(
+            [202, 203],
+            $this->getLocationGateway()->loadSubtreeRelationDestinationIds('/1/2/77/')
         );
     }
 }
