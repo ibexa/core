@@ -129,7 +129,7 @@ CREATE INDEX ezcontentbrowsebookmark_location ON ezcontentbrowsebookmark (node_i
 -- ibexa:sql-statement-separator
 CREATE INDEX ezcontentbrowsebookmark_user ON ezcontentbrowsebookmark (user_id);
 -- ibexa:sql-statement-separator
-CREATE INDEX ezcontentbrowsebookmark_user_location ON ezcontentbrowsebookmark (user_id, node_id);
+CREATE UNIQUE INDEX ezcontentbrowsebookmark_user_location_uidx ON ezcontentbrowsebookmark (user_id, node_id);
 -- ibexa:sql-statement-separator
 CREATE TABLE ezcontentclass (
     id INTEGER NOT NULL,
