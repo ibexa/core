@@ -38,6 +38,7 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
     private const CONTENT_RELATIONS_LIST_IDENTIFIER = 'content_relations_list';
     private const CONTENT_RELATIONS_LIST_WITH_VERSION_TYPE_IDENTIFIER = 'content_relations_list_with_by_version_type_suffix';
     private const CONTENT_REVERSE_RELATIONS_COUNT_IDENTIFIER = 'content_reverse_relations_count';
+    private const CONTENT_REVERSE_RELATIONS_IDENTIFIER = 'content_reverse_relations';
     private const RELATION_IDENTIFIER = 'relation';
 
     public const ALL_TRANSLATIONS_KEY = '0';
@@ -404,6 +405,8 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
             $contentId,
             APIRelation::FIELD | APIRelation::ASSET
         );
+        // The content items it references lose a reverse relation
+        $destinationTags = $this->getReverseRelationsTags($this->loadAllRelations($contentId));
 
         $return = $this->persistenceHandler->contentHandler()->deleteContent($contentId);
 
@@ -419,7 +422,7 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
             $tags = [];
         }
         $tags[] = $this->cacheIdentifierGenerator->generateTag(self::CONTENT_IDENTIFIER, [$contentId]);
-        $this->cache->invalidateTags($tags);
+        $this->cache->invalidateTags(array_values(array_unique(array_merge($tags, $destinationTags))));
 
         return $return;
     }
@@ -703,6 +706,7 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
         $cacheItem->set($reverseRelationsCount);
         $tags = [
             $this->cacheIdentifierGenerator->generateTag(self::CONTENT_IDENTIFIER, [$destinationContentId]),
+            $this->cacheIdentifierGenerator->generateTag(self::CONTENT_REVERSE_RELATIONS_IDENTIFIER, [$destinationContentId]),
         ];
 
         $cacheItem->tag($tags);
@@ -756,10 +760,19 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
         MetadataUpdateStruct $struct
     ) {
         $this->logger->logCall(__METHOD__, ['content' => $contentId, 'version' => $versionNo, 'struct' => $struct]);
+        // Reverse relations count only the published version, so the content items referenced by the version
+        // published so far or by the new one gain or lose a reverse relation
+        $publishedVersionNo = $this->loadContentInfo($contentId)->currentVersionNo;
+        $relations = $this->loadAllRelations($contentId, $versionNo);
+        if ($publishedVersionNo !== $versionNo) {
+            $relations = array_merge($relations, $this->loadAllRelations($contentId, $publishedVersionNo));
+        }
+
         $content = $this->persistenceHandler->contentHandler()->publish($contentId, $versionNo, $struct);
-        $this->cache->invalidateTags([
-            $this->cacheIdentifierGenerator->generateTag(self::CONTENT_IDENTIFIER, [$contentId]),
-        ]);
+        $this->cache->invalidateTags(array_values(array_unique(array_merge(
+            [$this->cacheIdentifierGenerator->generateTag(self::CONTENT_IDENTIFIER, [$contentId])],
+            $this->getReverseRelationsTags($relations)
+        ))));
 
         return $content;
     }
@@ -808,6 +821,43 @@ class ContentHandler extends AbstractInMemoryPersistenceHandler implements Conte
         ]);
 
         return $content;
+    }
+
+    /**
+     * Loads the outgoing relations of the given version, or of the current version when null, bypassing the cache.
+     *
+     * The cached ones can be stale: they skip trashed destinations, but recovering a destination does not invalidate them.
+     *
+     * @return Relation[]
+     */
+    private function loadAllRelations(
+        int $contentId,
+        ?int $versionNo = null
+    ): array {
+        $count = $this->persistenceHandler->contentHandler()->countRelations($contentId, $versionNo);
+        if ($count === 0) {
+            return [];
+        }
+
+        return $this->persistenceHandler->contentHandler()->loadRelationList($contentId, $count, 0, $versionNo);
+    }
+
+    /**
+     * Returns the tags of the cached reverse relation counts of the destination content items of the given relations.
+     *
+     * @param Relation[] $relations
+     *
+     * @return list<string>
+     */
+    private function getReverseRelationsTags(array $relations): array
+    {
+        return array_values(array_unique(array_map(
+            fn (Relation $relation): string => $this->cacheIdentifierGenerator->generateTag(
+                self::CONTENT_REVERSE_RELATIONS_IDENTIFIER,
+                [$relation->destinationContentId]
+            ),
+            $relations
+        )));
     }
 
     /**
