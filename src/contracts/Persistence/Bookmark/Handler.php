@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Contracts\Core\Persistence\Bookmark;
 
 use Ibexa\Contracts\Core\Persistence\Content\Location;
+use Ibexa\Contracts\Core\Repository\Exceptions\BadStateException;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException;
 
 interface Handler
@@ -19,6 +20,8 @@ interface Handler
      * @param CreateStruct $createStruct
      *
      * @return Bookmark
+     *
+     * @throws BadStateException If the user has already bookmarked the location
      */
     public function create(CreateStruct $createStruct): Bookmark;
 

@@ -46,9 +46,9 @@ DROP INDEX ezcontentbrowsebookmark_user;
 -- ibexa:sql-statement-separator
 CREATE INDEX ibexa_content_bookmark_user ON ibexa_content_bookmark (user_id);
 -- ibexa:sql-statement-separator
-DROP INDEX ezcontentbrowsebookmark_user_location;
+DROP INDEX ezcontentbrowsebookmark_user_location_uidx;
 -- ibexa:sql-statement-separator
-CREATE INDEX ibexa_content_bookmark_user_location ON ibexa_content_bookmark (user_id, node_id);
+CREATE UNIQUE INDEX ibexa_content_bookmark_user_location_uidx ON ibexa_content_bookmark (user_id, node_id);
 -- ibexa:sql-statement-separator
 ALTER TABLE ezcontentclass RENAME TO ibexa_content_type;
 -- ibexa:sql-statement-separator
