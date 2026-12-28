@@ -207,6 +207,8 @@ class BinaryStreamResponse extends Response
                 if ($start <= $end) {
                     if ($start < 0 || $end > $fileSize - 1) {
                         $this->setStatusCode(Response::HTTP_REQUESTED_RANGE_NOT_SATISFIABLE);
+                        $this->headers->set('Content-Range', sprintf('bytes */%s', $fileSize));
+                        $this->headers->set('Content-Length', '0');
 
                         return $this;
                     }

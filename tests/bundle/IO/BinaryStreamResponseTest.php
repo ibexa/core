@@ -82,12 +82,17 @@ final class BinaryStreamResponseTest extends TestCase
         $ioService->expects(self::never())->method('getFileInputStream');
 
         $request = new Request();
-        $request->headers->set('Range', 'bytes=5-100');
+        $request->headers->set('Range', 'bytes=20-30');
 
         $response = new BinaryStreamResponse($this->createBinaryFile('image.png'), $ioService);
         $response->prepare($request);
 
+        $this->expectOutputString('');
+        $response->sendContent();
+
         self::assertSame(416, $response->getStatusCode());
+        self::assertSame('bytes */10', $response->headers->get('Content-Range'));
+        self::assertSame('0', $response->headers->get('Content-Length'));
     }
 
     public function testRepeatedPrepareOpensFileOnce(): void
