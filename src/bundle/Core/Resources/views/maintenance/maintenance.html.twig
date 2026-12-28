@@ -1,11 +1,12 @@
 {% trans_default_domain 'ibexa_maintenance_mode' %}
+{# locale: the SiteAccess locale (e.g. "en_GB"), null when it cannot be resolved; the page renders before the locale listener #}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ locale is not null ? locale|replace({'_': '-'}) : 'en' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>{{ 'We will be back soon'|trans }}</title>
+    <title>{{ 'We will be back soon'|trans({}, null, locale) }}</title>
     <style>
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f4f4f6; color: #212529; }
         main { max-width: 32rem; padding: 2rem; text-align: center; }
@@ -15,10 +16,10 @@
 </head>
 <body>
     <main>
-        <h1>{{ 'We will be back soon'|trans }}</h1>
-        <p>{{ 'The site is undergoing maintenance. Please try again later.'|trans }}</p>
+        <h1>{{ 'We will be back soon'|trans({}, null, locale) }}</h1>
+        <p>{{ 'The site is undergoing maintenance. Please try again later.'|trans({}, null, locale) }}</p>
         {% if until is not null %}
-            <p>{{ 'Expected back by %date%.'|trans({'%date%': until|date('Y-m-d H:i T')}) }}</p>
+            <p>{{ 'Expected back by %date%.'|trans({'%date%': until|date('Y-m-d H:i T')}, null, locale) }}</p>
         {% endif %}
     </main>
 </body>
