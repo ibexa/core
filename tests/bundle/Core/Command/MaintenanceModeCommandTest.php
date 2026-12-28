@@ -16,6 +16,7 @@ use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeStatus;
 use InvalidArgumentException;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -25,46 +26,62 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 final class MaintenanceModeCommandTest extends TestCase
 {
-    public function testEnablePassesParsedOptionsToTheService(): void
-    {
-        $service = $this->createMock(MaintenanceModeServiceInterface::class);
-        $service->expects(self::once())->method('enable')->with(self::callback(
-            static function (MaintenanceModeOptions $options): bool {
-                return $options->getTargets() === ['site', 'admin']
-                    && $options->getFrom() == new DateTimeImmutable('2030-01-01 02:00:00')
-                    && $options->getUntil() == new DateTimeImmutable('2030-01-01 04:00:00')
-                    && $options->getSecret() === 'open-sesame'
-                    && $options->useLockFile()
-                    && !$options->shouldPurge();
-            }
-        ));
+    /**
+     * @dataProvider provideEnableInput
+     *
+     * @param array<string, mixed> $input
+     */
+    public function testEnablePassesTheParsedOptionsToTheService(
+        array $input,
+        MaintenanceModeOptions $expectedOptions
+    ): void {
+        $passedOptions = null;
+        $service = $this->createServiceExpectingEnable($passedOptions);
 
-        $tester = new CommandTester(new MaintenanceModeCommand($service));
-        $exitCode = $tester->execute([
-            'action' => 'enable',
-            '--target' => ['site', 'admin'],
-            '--from' => '2030-01-01 02:00:00',
-            '--until' => '2030-01-01 04:00:00',
-            '--secret' => 'open-sesame',
-            '--file' => true,
-        ]);
+        $tester = $this->createTester($service);
 
-        self::assertSame(Command::SUCCESS, $exitCode);
+        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable'] + $input));
+        self::assertEquals($expectedOptions, $passedOptions);
+        self::assertStringNotContainsString('Bypass secret', $tester->getDisplay());
     }
 
-    public function testEnablePassesPurgeOptionToTheService(): void
+    /**
+     * @return iterable<string, array{array<string, mixed>, MaintenanceModeOptions}>
+     */
+    public function provideEnableInput(): iterable
     {
-        $service = $this->createMock(MaintenanceModeServiceInterface::class);
-        $service->expects(self::once())->method('enable')->with(self::callback(
-            static fn (MaintenanceModeOptions $options): bool => $options->shouldPurge()
-        ));
-        $service->method('getStatus')->willReturn(
-            new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE)
-        );
+        yield 'no options' => [[], new MaintenanceModeOptions()];
+        yield 'targets, window, secret and lock file' => [
+            [
+                '--target' => ['site', 'admin'],
+                '--from' => '2030-01-01 02:00:00',
+                '--until' => '2030-01-01 04:00:00',
+                '--secret' => 'open-sesame',
+                '--file' => true,
+            ],
+            new MaintenanceModeOptions(
+                ['site', 'admin'],
+                new DateTimeImmutable('2030-01-01 02:00:00'),
+                new DateTimeImmutable('2030-01-01 04:00:00'),
+                'open-sesame',
+                true
+            ),
+        ];
+        yield 'purge' => [['--purge' => true], new MaintenanceModeOptions([], null, null, null, false, true)];
+    }
 
-        $tester = new CommandTester(new MaintenanceModeCommand($service));
+    public function testEnableGeneratesAndPrintsTheSecretWhenGivenWithoutValue(): void
+    {
+        $passedOptions = null;
+        $service = $this->createServiceExpectingEnable($passedOptions);
 
-        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable', '--purge' => true]));
+        $tester = $this->createTester($service);
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable', '--secret' => null]));
+        self::assertNotNull($passedOptions);
+        $secret = (string)$passedOptions->getSecret();
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $secret);
+        self::assertStringContainsString('Bypass secret: ' . $secret, $tester->getDisplay());
     }
 
     /**
@@ -77,10 +94,7 @@ final class MaintenanceModeCommandTest extends TestCase
         array $input,
         bool $expectNote
     ): void {
-        $service = $this->createStub(MaintenanceModeServiceInterface::class);
-        $service->method('getStatus')->willReturn($status);
-
-        $tester = new CommandTester(new MaintenanceModeCommand($service));
+        $tester = $this->createTester($this->createServiceWithStatus($status));
 
         self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable'] + $input));
         self::assertStringContainsString('Maintenance mode enabled.', $tester->getDisplay());
@@ -94,67 +108,30 @@ final class MaintenanceModeCommandTest extends TestCase
      */
     public function provideEnableStatuses(): iterable
     {
-        $lockFile = new MaintenanceModeStatus(
-            new MaintenanceModeFlag([], null, null, null, MaintenanceModeFlag::SOURCE_FILE),
-            MaintenanceModeFlag::STATE_ACTIVE
-        );
+        $lockFile = self::createActiveStatus(MaintenanceModeFlag::SOURCE_FILE);
 
         yield 'lock file in effect' => [$lockFile, [], true];
         yield 'lock file in effect, written with --file' => [$lockFile, ['--file' => true], false];
-        yield 'setting in effect' => [
-            new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE),
-            [],
-            false,
-        ];
+        yield 'setting in effect' => [self::createActiveStatus(MaintenanceModeFlag::SOURCE_SETTING), [], false];
     }
 
     public function testEnableReportsInvalidDates(): void
     {
-        $tester = new CommandTester(
-            new MaintenanceModeCommand($this->createStub(MaintenanceModeServiceInterface::class))
-        );
+        $tester = $this->createTester($this->createStub(MaintenanceModeServiceInterface::class));
 
         self::assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', '--from' => 'not a date']));
         self::assertStringContainsString('--from', $tester->getDisplay());
     }
 
-    public function testEnableGeneratesAndPrintsTheSecretWhenGivenWithoutValue(): void
+    public function testEnableReportsServiceValidationErrors(): void
     {
-        $passedSecret = null;
-        $service = $this->createMock(MaintenanceModeServiceInterface::class);
-        $service->expects(self::once())->method('enable')->with(self::callback(
-            static function (MaintenanceModeOptions $options) use (&$passedSecret): bool {
-                $passedSecret = $options->getSecret();
+        $service = $this->createStub(MaintenanceModeServiceInterface::class);
+        $service->method('enable')->willThrowException(new InvalidArgumentException('Unknown target(s): nope.'));
 
-                return true;
-            }
-        ));
-        $service->method('getStatus')->willReturn(
-            new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE)
-        );
+        $tester = $this->createTester($service);
 
-        $tester = new CommandTester(new MaintenanceModeCommand($service));
-
-        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable', '--secret' => null]));
-        self::assertIsString($passedSecret);
-        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $passedSecret);
-        self::assertStringContainsString('Bypass secret: ' . $passedSecret, $tester->getDisplay());
-    }
-
-    public function testEnableWithoutSecretOptionPassesNoSecret(): void
-    {
-        $service = $this->createMock(MaintenanceModeServiceInterface::class);
-        $service->expects(self::once())->method('enable')->with(self::callback(
-            static fn (MaintenanceModeOptions $options): bool => $options->getSecret() === null
-        ));
-        $service->method('getStatus')->willReturn(
-            new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE)
-        );
-
-        $tester = new CommandTester(new MaintenanceModeCommand($service));
-
-        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable']));
-        self::assertStringNotContainsString('Bypass secret', $tester->getDisplay());
+        self::assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', '--target' => ['nope']]));
+        self::assertStringContainsString('Unknown target(s): nope.', $tester->getDisplay());
     }
 
     public function testSecretOptionDescriptionMentionsTheMinimumLength(): void
@@ -167,39 +144,44 @@ final class MaintenanceModeCommandTest extends TestCase
         );
     }
 
-    public function testEnableReportsServiceValidationErrors(): void
-    {
-        $service = $this->createStub(MaintenanceModeServiceInterface::class);
-        $service->method('enable')->willThrowException(new InvalidArgumentException('Unknown target(s): nope.'));
-
-        $tester = new CommandTester(new MaintenanceModeCommand($service));
-
-        self::assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', '--target' => ['nope']]));
-        self::assertStringContainsString('Unknown target(s): nope.', $tester->getDisplay());
-    }
-
     public function testDisablePassesTargetsAndFileOption(): void
     {
         $service = $this->createMock(MaintenanceModeServiceInterface::class);
         $service->expects(self::once())->method('disable')->with(['admin'], true);
         $service->method('getStatus')->willReturn(new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE));
 
-        $tester = new CommandTester(new MaintenanceModeCommand($service));
+        $tester = $this->createTester($service);
 
         self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable', '--target' => ['admin'], '--file' => true]));
     }
 
-    public function testDisableWarnsWhenStateRemainsInAnotherStorage(): void
+    /**
+     * After disabling, maintenance state can remain: in the other storage, or for the targets that were not disabled.
+     *
+     * @dataProvider provideStatusesAfterDisable
+     */
+    public function testDisableNotesTheStateThatRemains(
+        MaintenanceModeStatus $statusAfterDisable,
+        ?string $expectedNote
+    ): void {
+        $tester = $this->createTester($this->createServiceWithStatus($statusAfterDisable));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'disable']));
+
+        $note = $expectedNote !== null
+            ? self::stringContains('still stored in the ' . $expectedNote)
+            : self::logicalNot(self::stringContains('still stored in the'));
+        self::assertThat($tester->getDisplay(), $note);
+    }
+
+    /**
+     * @return iterable<string, array{MaintenanceModeStatus, string|null}>
+     */
+    public function provideStatusesAfterDisable(): iterable
     {
-        $service = $this->createStub(MaintenanceModeServiceInterface::class);
-        $service->method('getStatus')->willReturn(
-            new MaintenanceModeStatus(new MaintenanceModeFlag([], null, null, null, MaintenanceModeFlag::SOURCE_FILE), MaintenanceModeFlag::STATE_ACTIVE)
-        );
-
-        $tester = new CommandTester(new MaintenanceModeCommand($service));
-        $tester->execute(['action' => 'disable']);
-
-        self::assertStringContainsString('still stored in the lock file', $tester->getDisplay());
+        yield 'nothing remains' => [new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE), null];
+        yield 'lock file remains' => [self::createActiveStatus(MaintenanceModeFlag::SOURCE_FILE), 'lock file'];
+        yield 'setting remains for other targets' => [self::createActiveStatus(MaintenanceModeFlag::SOURCE_SETTING, ['admin']), 'Setting service'];
     }
 
     /**
@@ -209,10 +191,7 @@ final class MaintenanceModeCommandTest extends TestCase
         MaintenanceModeStatus $status,
         string $expectedOutput
     ): void {
-        $service = $this->createStub(MaintenanceModeServiceInterface::class);
-        $service->method('getStatus')->willReturn($status);
-
-        $tester = new CommandTester(new MaintenanceModeCommand($service));
+        $tester = $this->createTester($this->createServiceWithStatus($status));
 
         self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'status']));
         self::assertStringContainsString($expectedOutput, $tester->getDisplay());
@@ -228,10 +207,7 @@ final class MaintenanceModeCommandTest extends TestCase
             new MaintenanceModeStatus(new MaintenanceModeFlag(['admin'], new DateTimeImmutable('2030-01-01')), MaintenanceModeFlag::STATE_SCHEDULED),
             'scheduled',
         ];
-        yield 'active for all' => [
-            new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE),
-            'all SiteAccesses',
-        ];
+        yield 'active for all' => [self::createActiveStatus(MaintenanceModeFlag::SOURCE_SETTING), 'all SiteAccesses'];
     }
 
     /**
@@ -246,7 +222,7 @@ final class MaintenanceModeCommandTest extends TestCase
         $service = $this->createMock(MaintenanceModeServiceInterface::class);
         $service->expects(self::never())->method(self::anything());
 
-        $tester = new CommandTester(new MaintenanceModeCommand($service));
+        $tester = $this->createTester($service);
 
         self::assertSame(Command::FAILURE, $tester->execute($input));
         self::assertStringContainsString($expectedMessage, $tester->getDisplay());
@@ -266,5 +242,49 @@ final class MaintenanceModeCommandTest extends TestCase
         yield 'status with secret without value' => [['action' => 'status', '--secret' => null], '"status" action does not support: --secret'];
         yield 'status with target' => [['action' => 'status', '--target' => ['x']], '"status" action does not support: --target'];
         yield 'status with file' => [['action' => 'status', '--file' => true], '"status" action does not support: --file'];
+    }
+
+    private function createTester(MaintenanceModeServiceInterface $service): CommandTester
+    {
+        return new CommandTester(new MaintenanceModeCommand($service));
+    }
+
+    /**
+     * A service expecting exactly one enable call, whose options are captured into $passedOptions.
+     *
+     * @return MaintenanceModeServiceInterface&MockObject
+     */
+    private function createServiceExpectingEnable(?MaintenanceModeOptions &$passedOptions): MaintenanceModeServiceInterface
+    {
+        $service = $this->createMock(MaintenanceModeServiceInterface::class);
+        $service->expects(self::once())->method('enable')->willReturnCallback(
+            static function (MaintenanceModeOptions $options) use (&$passedOptions): void {
+                $passedOptions = $options;
+            }
+        );
+        $service->method('getStatus')->willReturn(self::createActiveStatus(MaintenanceModeFlag::SOURCE_SETTING));
+
+        return $service;
+    }
+
+    private function createServiceWithStatus(MaintenanceModeStatus $status): MaintenanceModeServiceInterface
+    {
+        $service = $this->createStub(MaintenanceModeServiceInterface::class);
+        $service->method('getStatus')->willReturn($status);
+
+        return $service;
+    }
+
+    /**
+     * @param string[] $targets
+     */
+    private static function createActiveStatus(
+        string $source,
+        array $targets = []
+    ): MaintenanceModeStatus {
+        return new MaintenanceModeStatus(
+            new MaintenanceModeFlag($targets, null, null, null, $source),
+            MaintenanceModeFlag::STATE_ACTIVE
+        );
     }
 }
