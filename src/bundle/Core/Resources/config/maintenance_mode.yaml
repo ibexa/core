@@ -68,5 +68,3 @@ services:
                 web: '@Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer'
                 rest: '@Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer'
                 graphql: '@Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer'
-        tags:
-            - kernel.event_subscriber
