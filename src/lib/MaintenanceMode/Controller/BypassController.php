@@ -49,9 +49,8 @@ final class BypassController
             throw new NotFoundHttpException();
         }
 
-        $response = new RedirectResponse(
-            $request->getSchemeAndHttpHost() . $request->getBaseUrl() . $this->getSiteAccessPrefix($request) . '/'
-        );
+        // Relative on purpose: the target never depends on the Host header.
+        $response = new RedirectResponse($request->getBaseUrl() . $this->getSiteAccessPrefix($request) . '/');
         $response->headers->set('Cache-Control', 'no-store');
         $response->headers->setCookie(
             Cookie::create(

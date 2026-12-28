@@ -117,6 +117,7 @@ final class MaintenanceModeSubscriberTest extends TestCase
         ];
         yield 'graphql' => ['/graphql', [], [], 'application/json', '"errors"'];
         yield 'url alias starting like the web debug toolbar' => ['/_wdtfoo', [], [], 'text/html', 'web page for site'];
+        yield 'url alias below the bypass route' => ['/_maintenance/a/b', [], [], 'text/html', 'web page for site'];
     }
 
     /**
