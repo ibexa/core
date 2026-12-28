@@ -62,6 +62,4 @@ services:
                 rest: '@Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer'
                 graphql: '@Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer'
 
-    Ibexa\Bundle\Core\Command\MaintenanceModeCommand:
-        arguments:
-            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
+    Ibexa\Bundle\Core\Command\MaintenanceModeCommand: ~
