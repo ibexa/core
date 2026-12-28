@@ -33,6 +33,17 @@ final class PathHelper
     }
 
     /**
+     * Wraps a pattern without delimiters into a regular expression.
+     *
+     * A control character is the delimiter, so that any character can be used in the pattern. The D modifier makes
+     * `$` match only at the very end: the SiteAccess path is URL-decoded, and "/path%0A" must not match "^/path$".
+     */
+    public static function toRegex(string $pattern): string
+    {
+        return "\x01" . $pattern . "\x01D";
+    }
+
+    /**
      * @param string $pattern regular expression without delimiters, validated when the configuration is loaded
      */
     public static function matches(
@@ -43,8 +54,7 @@ final class PathHelper
             return false;
         }
 
-        // Control character as delimiter, so that any character can be used in the pattern.
-        $regex = "\x01" . $pattern . "\x01";
+        $regex = self::toRegex($pattern);
 
         foreach (self::getPaths($request) as $path) {
             if (preg_match($regex, $path) === 1) {

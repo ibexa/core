@@ -9,7 +9,9 @@ declare(strict_types=1);
 namespace Ibexa\Bundle\Core\EventSubscriber;
 
 use DateTimeImmutable;
+use Ibexa\Bundle\IO\EventListener\StreamFileListener;
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
+use Ibexa\Core\IO\IOConfigProvider;
 use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\ClockInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
@@ -22,6 +24,7 @@ use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -45,14 +48,21 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
     private const NO_STORE_ATTRIBUTE = '_ibexa_maintenance_no_store';
 
     /**
-     * Anchored at both ends, so a URL alias such as "/_wdtfoo" or "/_maintenance/a/b" stays in maintenance.
+     * Anchored at both ends, so a URL alias such as "/_maintenance/a/b" stays in maintenance.
      * The last two are requested by Varnish itself (user context hash and invalidate token), which aborts on a 5xx.
+     * The hash is computed from the repository, so with the database down cached pages get a 5xx from Varnish anyway.
      */
     private const BUILT_IN_EXCLUDED_PATHS = [
-        '^/_(profiler|wdt)(/|$)',
         '^/_maintenance/[^/]+$',
         '^/_fos_user_context_hash$',
         '^/_ibexa_http_invalidatetoken$',
+    ];
+
+    /**
+     * Only in debug mode: in production these routes do not exist, and the request would reach the router.
+     */
+    private const DEBUG_EXCLUDED_PATHS = [
+        '^/_(profiler|wdt)(/|$)',
     ];
 
     private MaintenanceModeServiceInterface $maintenanceModeService;
@@ -68,8 +78,15 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
     /** @var array<string, ResponseRendererInterface> indexed by RequestTypeResolver::TYPE_* */
     private array $renderers;
 
+    private IOConfigProvider $ioConfigProvider;
+
+    private string $fragmentPath;
+
+    private bool $debug;
+
     /**
      * @param array<string, ResponseRendererInterface> $renderers indexed by RequestTypeResolver::TYPE_*
+     * @param string $fragmentPath path of Symfony fragments (ESI, hinclude), `fragment.path`
      */
     public function __construct(
         MaintenanceModeServiceInterface $maintenanceModeService,
@@ -77,7 +94,10 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         RequestTypeResolver $requestTypeResolver,
         BypassTokenManager $bypassTokenManager,
         ClockInterface $clock,
-        array $renderers
+        array $renderers,
+        IOConfigProvider $ioConfigProvider,
+        string $fragmentPath,
+        bool $debug
     ) {
         $this->maintenanceModeService = $maintenanceModeService;
         $this->configResolver = $configResolver;
@@ -85,6 +105,9 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         $this->bypassTokenManager = $bypassTokenManager;
         $this->clock = $clock;
         $this->renderers = $renderers;
+        $this->ioConfigProvider = $ioConfigProvider;
+        $this->fragmentPath = $fragmentPath;
+        $this->debug = $debug;
     }
 
     public static function getSubscribedEvents(): array
@@ -110,7 +133,9 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         $scope = $siteAccess->name;
 
         if (PathHelper::matchesAny($request, self::BUILT_IN_EXCLUDED_PATHS)
+            || ($this->debug && PathHelper::matchesAny($request, self::DEBUG_EXCLUDED_PATHS))
             || PathHelper::matchesAny($request, $this->getParameter('excluded_paths', $scope))
+            || $this->isIoFileRequest($request)
         ) {
             return;
         }
@@ -122,6 +147,15 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
 
         if ($this->isBypassed($request, $flag, $this->getParameter('allowed_ips', $scope))) {
             $request->attributes->set(self::NO_STORE_ATTRIBUTE, true);
+
+            return;
+        }
+
+        if ($this->isFragmentRequest($request)) {
+            // ESI and hinclude fragments are embedded into pages still served from a cache: an empty fragment leaves
+            // the page intact, while the maintenance page would be nested into it, or would fail the page in AppCache.
+            $request->attributes->set(self::NO_STORE_ATTRIBUTE, true);
+            $event->setResponse(new Response(''));
 
             return;
         }
@@ -193,6 +227,33 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         $cookie = $request->cookies->get(BypassTokenManager::COOKIE_NAME);
 
         return is_string($cookie) && $this->bypassTokenManager->isCookieValid($cookie, $hash);
+    }
+
+    /**
+     * With or without the SiteAccess prefix, as the fragment URL can carry one.
+     */
+    private function isFragmentRequest(Request $request): bool
+    {
+        return in_array($this->fragmentPath, PathHelper::getPaths($request), true);
+    }
+
+    /**
+     * Binary files of the repository (images, downloads) served by StreamFileListener, which runs right after this
+     * subscriber on clustered (DFS) setups. They stay available, as on single-server setups, where the web server
+     * serves them directly. Same matching as {@see StreamFileListener}.
+     */
+    private function isIoFileRequest(Request $request): bool
+    {
+        $urlPrefix = $this->ioConfigProvider->getUrlPrefix();
+        if ($urlPrefix === '') {
+            return false;
+        }
+
+        $uri = strpos($urlPrefix, '://') !== false
+            ? $request->getSchemeAndHttpHost() . $request->getPathInfo()
+            : $request->getPathInfo();
+
+        return strpos(ltrim($uri, '/'), $urlPrefix) === 0;
     }
 
     private function getRetryAfter(

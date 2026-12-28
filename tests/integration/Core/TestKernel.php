@@ -23,6 +23,7 @@ use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Loads the same fixture set {@see IbexaTestKernel} (the package-internal
@@ -38,15 +39,19 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
  */
 final class TestKernel extends BaseIbexaTestKernel
 {
+    /**
+     * Keeps the maintenance mode integration tests away from the project's var/ directory.
+     */
+    public static function getMaintenanceModeLockFile(): string
+    {
+        return sys_get_temp_dir() . '/ibexa-core-integration-maintenance.lock';
+    }
+
     public function registerContainerConfiguration(LoaderInterface $loader): void
     {
         $loader->load(static function (ContainerBuilder $container): void {
             $container->setParameter('ibexa.kernel.root_dir', dirname(__DIR__, 3));
-            // Keeps the maintenance mode integration tests away from the project's var/ directory.
-            $container->setParameter(
-                'ibexa.maintenance_mode.lock_file',
-                sys_get_temp_dir() . '/ibexa-core-integration-maintenance.lock'
-            );
+            $container->setParameter('ibexa.maintenance_mode.lock_file', self::getMaintenanceModeLockFile());
         });
 
         parent::registerContainerConfiguration($loader);
@@ -72,6 +77,13 @@ final class TestKernel extends BaseIbexaTestKernel
         yield BypassTokenManager::class;
         yield MaintenanceModeServiceInterface::class;
         yield MaintenanceModeSubscriber::class;
+    }
+
+    protected static function getExposedServicesById(): iterable
+    {
+        yield from parent::getExposedServicesById();
+
+        yield 'event_dispatcher' => EventDispatcherInterface::class;
     }
 
     public function getFixtures(): iterable

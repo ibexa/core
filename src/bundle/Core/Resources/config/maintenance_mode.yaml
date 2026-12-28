@@ -61,5 +61,7 @@ services:
                 web: '@Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer'
                 rest: '@Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer'
                 graphql: '@Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer'
+            $fragmentPath: '%fragment.path%'
+            $debug: '%kernel.debug%'
 
     Ibexa\Bundle\Core\Command\MaintenanceModeCommand: ~
