@@ -126,9 +126,13 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $type = $this->requestTypeResolver->resolve($request, (string)$this->getParameter('graphql_path_pattern', $scope));
-        if (($type === RequestTypeResolver::TYPE_REST && !$this->getParameter('rest', $scope))
-            || ($type === RequestTypeResolver::TYPE_GRAPHQL && !$this->getParameter('graphql', $scope))
+        $type = $this->requestTypeResolver->resolve(
+            $request,
+            (string)$this->getParameter('rest_path_pattern', $scope),
+            (string)$this->getParameter('graphql_path_pattern', $scope)
+        );
+        if (($type === RequestTypeResolver::TYPE_REST && !$this->getParameter('block_rest', $scope))
+            || ($type === RequestTypeResolver::TYPE_GRAPHQL && !$this->getParameter('block_graphql', $scope))
         ) {
             return;
         }

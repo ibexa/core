@@ -20,19 +20,19 @@ use Twig\Environment;
 final class WebResponseRenderer implements ResponseRendererInterface
 {
     public const FALLBACK_HTML = <<<'HTML'
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="robots" content="noindex">
-    <title>Maintenance</title>
-</head>
-<body>
-    <h1>We will be back soon</h1>
-    <p>The site is undergoing maintenance. Please try again later.</p>
-</body>
-</html>
-HTML;
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="utf-8">
+            <meta name="robots" content="noindex">
+            <title>Maintenance</title>
+        </head>
+        <body>
+            <h1>We will be back soon</h1>
+            <p>The site is undergoing maintenance. Please try again later.</p>
+        </body>
+        </html>
+        HTML;
 
     private Environment $twig;
 

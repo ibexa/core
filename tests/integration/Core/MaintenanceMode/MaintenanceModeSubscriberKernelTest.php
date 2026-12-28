@@ -107,6 +107,7 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
     {
         yield 'web' => ['/products', []];
         yield 'rest' => ['/api/ibexa/v2/content/objects/1', ['is_rest_request' => true]];
+        yield 'rest by path only' => ['/api/ibexa/v3/products', []];
         yield 'graphql' => ['/graphql', []];
     }
 
