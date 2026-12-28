@@ -40,6 +40,11 @@ final class MaintenanceModeCommand extends Command
         self::ACTION_STATUS => [],
     ];
 
+    /**
+     * 16 random bytes, printed as 32 hexadecimal characters.
+     */
+    private const GENERATED_SECRET_BYTES = 16;
+
     protected static $defaultName = 'ibexa:maintenance-mode';
 
     private MaintenanceModeServiceInterface $maintenanceModeService;
@@ -64,7 +69,13 @@ final class MaintenanceModeCommand extends Command
             )
             ->addOption('from', null, InputOption::VALUE_REQUIRED, 'Start of the maintenance window, e.g. "2026-12-20 02:00". Immediate when omitted (enable).')
             ->addOption('until', null, InputOption::VALUE_REQUIRED, 'End of the maintenance window, e.g. "2026-12-20 04:00". Open-ended when omitted (enable).')
-            ->addOption('secret', null, InputOption::VALUE_REQUIRED, sprintf('Bypass token of at least %d characters; visit /_maintenance/<token> or send the X-Ibexa-Maintenance-Bypass header. Only its hash is stored (enable).', MaintenanceModeService::MIN_SECRET_LENGTH))
+            ->addOption(
+                'secret',
+                null,
+                InputOption::VALUE_OPTIONAL,
+                sprintf('Bypass token of at least %d characters; give the option without a value to generate a random one (recommended), which is printed once. Visit /_maintenance/<token> or send the X-Ibexa-Maintenance-Bypass header. Only its hash is stored (enable).', MaintenanceModeService::MIN_SECRET_LENGTH),
+                false
+            )
             ->addOption('file', null, InputOption::VALUE_NONE, 'Use the lock file instead of the Setting service (enable, disable).')
             ->addOption('purge', null, InputOption::VALUE_NONE, 'Ask HTTP cache integrations to purge the cache. Cannot be combined with a future --from (enable).');
     }
@@ -80,7 +91,9 @@ final class MaintenanceModeCommand extends Command
             $this->assertOptionsSupported($action, $input);
 
             if ($action === self::ACTION_ENABLE) {
-                $this->enable($io, $this->createOptions($input));
+                // The option given without a value is null; not given at all, it is false.
+                $generatedSecret = $input->getOption('secret') === null ? $this->generateSecret() : null;
+                $this->enable($io, $this->createOptions($input, $generatedSecret), $generatedSecret);
             } elseif ($action === self::ACTION_DISABLE) {
                 $this->disable($io, (array)$input->getOption('target'), (bool)$input->getOption('file'));
             } else {
@@ -130,19 +143,35 @@ final class MaintenanceModeCommand extends Command
         InputInterface $input,
         string $name
     ): bool {
-        return !in_array($input->getOption($name), [null, false, []], true);
+        $value = $input->getOption($name);
+
+        if ($name === 'secret') {
+            // null means the option was given without a value, which asks for a generated secret.
+            return $value !== false;
+        }
+
+        return !in_array($value, [null, false, []], true);
+    }
+
+    private function generateSecret(): string
+    {
+        return bin2hex(random_bytes(self::GENERATED_SECRET_BYTES));
     }
 
     /**
      * @throws InvalidArgumentException when an option value is invalid
      */
-    private function createOptions(InputInterface $input): MaintenanceModeOptions
-    {
+    private function createOptions(
+        InputInterface $input,
+        ?string $generatedSecret
+    ): MaintenanceModeOptions {
+        $secret = $input->getOption('secret');
+
         return new MaintenanceModeOptions(
             (array)$input->getOption('target'),
             $this->parseDate($input->getOption('from'), 'from'),
             $this->parseDate($input->getOption('until'), 'until'),
-            $input->getOption('secret') !== null ? (string)$input->getOption('secret') : null,
+            $generatedSecret ?? (is_string($secret) ? $secret : null),
             (bool)$input->getOption('file'),
             (bool)$input->getOption('purge')
         );
@@ -150,11 +179,17 @@ final class MaintenanceModeCommand extends Command
 
     private function enable(
         SymfonyStyle $io,
-        MaintenanceModeOptions $options
+        MaintenanceModeOptions $options,
+        ?string $generatedSecret
     ): void {
         $this->maintenanceModeService->enable($options);
 
         $io->success('Maintenance mode enabled.');
+
+        if ($generatedSecret !== null) {
+            $io->writeln(sprintf('Bypass secret: <info>%s</info>', $generatedSecret));
+            $io->note('The secret is shown only this once, only its hash is stored. Visit /_maintenance/<secret> or send it in the X-Ibexa-Maintenance-Bypass header.');
+        }
 
         if (!$options->useLockFile()) {
             $status = $this->maintenanceModeService->getStatus();

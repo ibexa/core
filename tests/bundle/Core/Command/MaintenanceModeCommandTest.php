@@ -118,6 +118,45 @@ final class MaintenanceModeCommandTest extends TestCase
         self::assertStringContainsString('--from', $tester->getDisplay());
     }
 
+    public function testEnableGeneratesAndPrintsTheSecretWhenGivenWithoutValue(): void
+    {
+        $passedSecret = null;
+        $service = $this->createMock(MaintenanceModeServiceInterface::class);
+        $service->expects(self::once())->method('enable')->with(self::callback(
+            static function (MaintenanceModeOptions $options) use (&$passedSecret): bool {
+                $passedSecret = $options->getSecret();
+
+                return true;
+            }
+        ));
+        $service->method('getStatus')->willReturn(
+            new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE)
+        );
+
+        $tester = new CommandTester(new MaintenanceModeCommand($service));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable', '--secret' => null]));
+        self::assertIsString($passedSecret);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $passedSecret);
+        self::assertStringContainsString('Bypass secret: ' . $passedSecret, $tester->getDisplay());
+    }
+
+    public function testEnableWithoutSecretOptionPassesNoSecret(): void
+    {
+        $service = $this->createMock(MaintenanceModeServiceInterface::class);
+        $service->expects(self::once())->method('enable')->with(self::callback(
+            static fn (MaintenanceModeOptions $options): bool => $options->getSecret() === null
+        ));
+        $service->method('getStatus')->willReturn(
+            new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE)
+        );
+
+        $tester = new CommandTester(new MaintenanceModeCommand($service));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable']));
+        self::assertStringNotContainsString('Bypass secret', $tester->getDisplay());
+    }
+
     public function testSecretOptionDescriptionMentionsTheMinimumLength(): void
     {
         $command = new MaintenanceModeCommand($this->createStub(MaintenanceModeServiceInterface::class));
@@ -224,6 +263,7 @@ final class MaintenanceModeCommandTest extends TestCase
             ['action' => 'disable', '--secret' => 'open-sesame-please', '--from' => '2030-01-01'],
             '"disable" action does not support: --from, --secret',
         ];
+        yield 'status with secret without value' => [['action' => 'status', '--secret' => null], '"status" action does not support: --secret'];
         yield 'status with target' => [['action' => 'status', '--target' => ['x']], '"status" action does not support: --target'];
         yield 'status with file' => [['action' => 'status', '--file' => true], '"status" action does not support: --file'];
     }
