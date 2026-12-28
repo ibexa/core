@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Core\MaintenanceMode;
 
 use Ibexa\Core\MVC\Symfony\SiteAccess;
+use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccessGroup;
 use InvalidArgumentException;
 
@@ -19,22 +20,11 @@ use InvalidArgumentException;
  */
 final class TargetResolver
 {
-    /** @var string[] */
-    private array $siteAccessNames;
+    private SiteAccessServiceInterface $siteAccessService;
 
-    /** @var array<string, string[]> SiteAccess names indexed by group name */
-    private array $siteAccessesByGroup;
-
-    /**
-     * @param string[] $siteAccessNames
-     * @param array<string, string[]> $siteAccessesByGroup
-     */
-    public function __construct(
-        array $siteAccessNames,
-        array $siteAccessesByGroup
-    ) {
-        $this->siteAccessNames = array_values($siteAccessNames);
-        $this->siteAccessesByGroup = $siteAccessesByGroup;
+    public function __construct(SiteAccessServiceInterface $siteAccessService)
+    {
+        $this->siteAccessService = $siteAccessService;
     }
 
     /**
@@ -44,9 +34,12 @@ final class TargetResolver
      */
     public function validate(array $targets): void
     {
+        $siteAccessesByGroup = $this->getSiteAccessesByGroup();
+        $siteAccessNames = $this->getSiteAccessNames();
+
         $unknown = [];
         foreach ($targets as $target) {
-            if (!in_array($target, $this->siteAccessNames, true) && !isset($this->siteAccessesByGroup[$target])) {
+            if (!in_array($target, $siteAccessNames, true) && !isset($siteAccessesByGroup[$target])) {
                 $unknown[] = $target;
             }
         }
@@ -77,8 +70,7 @@ final class TargetResolver
         }
 
         foreach ($siteAccess->groups as $group) {
-            $groupName = $group instanceof SiteAccessGroup ? $group->getName() : (string)$group;
-            if (in_array($groupName, $targets, true)) {
+            if (in_array($this->getGroupName($group), $targets, true)) {
                 return true;
             }
         }
@@ -95,23 +87,60 @@ final class TargetResolver
      */
     public function expand(array $targets): array
     {
+        $siteAccessNames = $this->getSiteAccessNames();
         if ($targets === []) {
-            return $this->siteAccessNames;
+            return $siteAccessNames;
         }
+
+        $siteAccessesByGroup = $this->getSiteAccessesByGroup();
 
         $names = [];
         foreach ($targets as $target) {
-            if (isset($this->siteAccessesByGroup[$target])) {
-                foreach ($this->siteAccessesByGroup[$target] as $name) {
-                    $names[] = $name;
-                }
+            foreach ($siteAccessesByGroup[$target] ?? [] as $name) {
+                $names[] = $name;
             }
 
-            if (in_array($target, $this->siteAccessNames, true)) {
+            if (in_array($target, $siteAccessNames, true)) {
                 $names[] = $target;
             }
         }
 
         return array_values(array_unique($names));
+    }
+
+    /**
+     * @return string[]
+     */
+    private function getSiteAccessNames(): array
+    {
+        $names = [];
+        foreach ($this->siteAccessService->getAll() as $siteAccess) {
+            $names[] = $siteAccess->name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * @return array<string, string[]> SiteAccess names indexed by group name
+     */
+    private function getSiteAccessesByGroup(): array
+    {
+        $siteAccessesByGroup = [];
+        foreach ($this->siteAccessService->getAll() as $siteAccess) {
+            foreach ($siteAccess->groups as $group) {
+                $siteAccessesByGroup[$this->getGroupName($group)][] = $siteAccess->name;
+            }
+        }
+
+        return $siteAccessesByGroup;
+    }
+
+    /**
+     * @param SiteAccessGroup|string $group
+     */
+    private function getGroupName($group): string
+    {
+        return $group instanceof SiteAccessGroup ? $group->getName() : (string)$group;
     }
 }
