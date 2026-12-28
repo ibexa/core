@@ -10,6 +10,7 @@ namespace Ibexa\Tests\Core\MVC\Symfony\Controller\Controller\Content;
 
 use Ibexa\Contracts\Core\Repository\Values\Content\Field;
 use Ibexa\Core\Base\Exceptions\NotFoundException as BaseNotFoundException;
+use Ibexa\Core\IO\Values\MissingBinaryFile;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -47,6 +48,27 @@ final class DownloadControllerTest extends TestCase
 
         self::assertStringContainsString('attachment;', (string) $response->headers->get('Content-Disposition'));
         self::assertStringContainsString(self::FILENAME, (string) $response->headers->get('Content-Disposition'));
+    }
+
+    public function testDownloadBinaryFileActionReturnsNotFoundWhenBinaryFileIsMissing(): void
+    {
+        $content = $this->createContent(self::FILENAME);
+        $field = $content->getField('file', 'eng-GB');
+        self::assertInstanceOf(Field::class, $field);
+
+        $request = new Request(['inLanguage' => 'eng-GB']);
+        $missingBinaryFile = new MissingBinaryFile([
+            'id' => 'binary-file-id',
+            'uri' => 'binary-file-uri',
+        ]);
+
+        $this->expectContentLoaded(42, $content);
+        $this->expectTranslatedField($content, 'file', $field);
+        $this->expectBinaryFileLoaded($missingBinaryFile);
+
+        $this->assertFileNotFound(function () use ($request): void {
+            $this->createController()->downloadBinaryFileAction(42, 'file', self::FILENAME, $request);
+        });
     }
 
     public function testDownloadBinaryFileActionReturnsNotFoundWhenFilenameDoesNotMatch(): void

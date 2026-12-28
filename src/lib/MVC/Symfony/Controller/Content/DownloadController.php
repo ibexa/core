@@ -16,6 +16,7 @@ use Ibexa\Contracts\Core\Repository\Values\Content\Field;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\Helper\TranslationHelper;
 use Ibexa\Core\IO\IOServiceInterface;
+use Ibexa\Core\IO\Values\MissingBinaryFile;
 use Ibexa\Core\MVC\Symfony\Controller\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
@@ -137,7 +138,12 @@ class DownloadController extends Controller
             throw $this->createFileNotFoundException();
         }
 
-        $response = new BinaryStreamResponse($this->ioService->loadBinaryFile($field->value->id), $this->ioService);
+        $binaryFile = $this->ioService->loadBinaryFile($field->value->id);
+        if ($binaryFile instanceof MissingBinaryFile) {
+            throw $this->createFileNotFoundException();
+        }
+
+        $response = new BinaryStreamResponse($binaryFile, $this->ioService);
         $response->setContentDisposition(
             ResponseHeaderBag::DISPOSITION_ATTACHMENT,
             $field->value->fileName,
