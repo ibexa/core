@@ -142,32 +142,33 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         self::assertStringNotContainsString('Expected back by', (string)$response->getContent());
     }
 
-    public function testExcludedPathIsNeverInMaintenance(): void
-    {
-        $this->writeLockFile(['targets' => '*']);
+    /**
+     * @dataProvider provideRequestsLetThrough
+     *
+     * @param array<string, mixed>|string $lockFile JSON contents, or raw contents when a string
+     */
+    public function testRequestIsLetThrough(
+        $lockFile,
+        string $uri
+    ): void {
+        if (is_string($lockFile)) {
+            file_put_contents($this->lockFile, $lockFile);
+        } else {
+            $this->writeLockFile($lockFile);
+        }
 
-        self::assertNull($this->handle($this->createRequest('/_fos_user_context_hash')));
+        self::assertNull($this->handle($this->createRequest($uri)));
     }
 
-    public function testExpiredMaintenanceDoesNotAnswer(): void
+    /**
+     * @return iterable<string, array{array<string, mixed>|string, string}>
+     */
+    public function provideRequestsLetThrough(): iterable
     {
-        $this->writeLockFile(['targets' => '*', 'until' => (new DateTimeImmutable('-1 hour'))->format(DATE_ATOM)]);
-
-        self::assertNull($this->handle($this->createRequest('/products')));
-    }
-
-    public function testOtherSiteAccessIsNotAffected(): void
-    {
-        $this->writeLockFile(['targets' => ['admin']]);
-
-        self::assertNull($this->handle($this->createRequest('/products')));
-    }
-
-    public function testBrokenStorageFailsOpen(): void
-    {
-        file_put_contents($this->lockFile, '{not json');
-
-        self::assertNull($this->handle($this->createRequest('/products')));
+        yield 'excluded path' => [['targets' => '*'], '/_fos_user_context_hash'];
+        yield 'expired maintenance' => [['targets' => '*', 'until' => (new DateTimeImmutable('-1 hour'))->format(DATE_ATOM)], '/products'];
+        yield 'other siteaccess' => [['targets' => ['admin']], '/products'];
+        yield 'broken storage fails open' => ['{not json', '/products'];
     }
 
     /**
