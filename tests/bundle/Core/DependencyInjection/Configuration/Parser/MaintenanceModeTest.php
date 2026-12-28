@@ -51,9 +51,10 @@ final class MaintenanceModeTest extends AbstractParserTestCase
             '@IbexaCore/maintenance/maintenance.html.twig',
             'ibexa_demo_site'
         );
-        $this->assertConfigResolverParameterValue('maintenance_mode.rest', true, 'ibexa_demo_site');
-        $this->assertConfigResolverParameterValue('maintenance_mode.graphql', true, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.block_rest', true, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.block_graphql', true, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.excluded_paths', [], 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.rest_path_pattern', '^/api/ibexa/', 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.graphql_path_pattern', '^/graphql(/|$)', 'ibexa_demo_site');
     }
 
@@ -67,9 +68,10 @@ final class MaintenanceModeTest extends AbstractParserTestCase
                         'retry_after' => 120,
                         'show_end_date' => true,
                         'template' => 'maintenance/custom.html.twig',
-                        'rest' => false,
-                        'graphql' => false,
+                        'block_rest' => false,
+                        'block_graphql' => false,
                         'excluded_paths' => ['^/health'],
+                        'rest_path_pattern' => '^/rest/',
                         'graphql_path_pattern' => '^/gql',
                     ],
                 ],
@@ -80,9 +82,10 @@ final class MaintenanceModeTest extends AbstractParserTestCase
         $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 120, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.show_end_date', true, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.template', 'maintenance/custom.html.twig', 'ibexa_demo_site');
-        $this->assertConfigResolverParameterValue('maintenance_mode.rest', false, 'ibexa_demo_site');
-        $this->assertConfigResolverParameterValue('maintenance_mode.graphql', false, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.block_rest', false, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.block_graphql', false, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.excluded_paths', ['^/health'], 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.rest_path_pattern', '^/rest/', 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.graphql_path_pattern', '^/gql', 'ibexa_demo_site');
     }
 
@@ -107,6 +110,7 @@ final class MaintenanceModeTest extends AbstractParserTestCase
     public function provideInvalidPatterns(): iterable
     {
         yield 'excluded path' => [['excluded_paths' => ['^/health', '(unclosed']], '(unclosed'];
+        yield 'rest path pattern' => [['rest_path_pattern' => '(rest'], '(rest'];
         yield 'graphql path pattern' => [['graphql_path_pattern' => '[a-'], '[a-'];
     }
 

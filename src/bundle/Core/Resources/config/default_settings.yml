@@ -144,9 +144,10 @@ parameters:
     ibexa.site_access.config.default.maintenance_mode.retry_after: 3600     # Seconds, used when there is no end date or it is not shown
     ibexa.site_access.config.default.maintenance_mode.show_end_date: false  # Whether visitors are told the end date (page and Retry-After)
     ibexa.site_access.config.default.maintenance_mode.template: '@@IbexaCore/maintenance/maintenance.html.twig'
-    ibexa.site_access.config.default.maintenance_mode.rest: true
-    ibexa.site_access.config.default.maintenance_mode.graphql: true
+    ibexa.site_access.config.default.maintenance_mode.block_rest: true      # false keeps REST available during maintenance
+    ibexa.site_access.config.default.maintenance_mode.block_graphql: true   # false keeps GraphQL available during maintenance
     ibexa.site_access.config.default.maintenance_mode.excluded_paths: []    # Regular expressions of paths that are never in maintenance
+    ibexa.site_access.config.default.maintenance_mode.rest_path_pattern: '^/api/ibexa/'  # Every REST version, also those ibexa/rest does not mark
     ibexa.site_access.config.default.maintenance_mode.graphql_path_pattern: '^/graphql(/|$)'
 
     # URL Wilcards

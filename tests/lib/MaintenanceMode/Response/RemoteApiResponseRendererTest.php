@@ -18,7 +18,10 @@ use Symfony\Component\HttpFoundation\Request;
  * @covers \Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer
  * @covers \Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer
  */
-final class RestAndGraphQlResponseRendererTest extends TestCase
+/**
+ * Response renderers of the remote APIs: REST and GraphQL.
+ */
+final class RemoteApiResponseRendererTest extends TestCase
 {
     /**
      * @dataProvider provideRestAcceptHeaders
