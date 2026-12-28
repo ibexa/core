@@ -18,9 +18,9 @@ use Ibexa\Core\FieldType\Image\ImageStorage\Gateway;
 use Ibexa\Core\FieldType\Validator\FileExtensionBlackListValidator;
 use Ibexa\Core\IO\Exception\InvalidBinaryPrefixException;
 use Ibexa\Core\IO\FilePathNormalizerInterface;
+use Ibexa\Core\IO\IOBinarydataHandler;
 use Ibexa\Core\IO\IOServiceInterface;
 use Ibexa\Core\IO\MetadataHandler;
-use Ibexa\Core\IO\UrlDecorator;
 
 /**
  * Converter for Image field type external storage.
@@ -28,9 +28,11 @@ use Ibexa\Core\IO\UrlDecorator;
 class ImageStorage extends GatewayBasedStorage
 {
     /**
+     * ID used by the binary data handler. Unlike the `id` key, it includes the storage prefix (e.g. `images/`).
+     *
      * @internal
      */
-    public const UNDECORATED_URI_KEY = 'undecoratedUri';
+    public const SPI_BINARY_FILE_ID_KEY = 'spiBinaryFileId';
 
     /** @var IOServiceInterface */
     protected $ioService;
@@ -53,7 +55,7 @@ class ImageStorage extends GatewayBasedStorage
     /** @var FileExtensionBlackListValidator */
     protected $fileExtensionBlackListValidator;
 
-    private ?UrlDecorator $urlDecorator;
+    private IOBinarydataHandler $binarydataHandler;
 
     public function __construct(
         StorageGatewayInterface $gateway,
@@ -63,16 +65,16 @@ class ImageStorage extends GatewayBasedStorage
         AliasCleanerInterface $aliasCleaner,
         FilePathNormalizerInterface $filePathNormalizer,
         FileExtensionBlackListValidator $fileExtensionBlackListValidator,
-        ?UrlDecorator $urlDecorator = null
+        IOBinarydataHandler $binarydataHandler
     ) {
         parent::__construct($gateway);
-        $this->urlDecorator = $urlDecorator;
         $this->ioService = $ioService;
         $this->pathGenerator = $pathGenerator;
         $this->imageSizeMetadataHandler = $imageSizeMetadataHandler;
         $this->aliasCleaner = $aliasCleaner;
         $this->filePathNormalizer = $filePathNormalizer;
         $this->fileExtensionBlackListValidator = $fileExtensionBlackListValidator;
+        $this->binarydataHandler = $binarydataHandler;
     }
 
     /**
@@ -185,29 +187,29 @@ class ImageStorage extends GatewayBasedStorage
             $field->value->data['fileSize'] = $binaryFile->size;
             $field->value->data['uri'] = $binaryFile->uri;
 
-            $undecoratedUri = $this->undecorateUri($binaryFile->uri);
-            if ($undecoratedUri !== null) {
-                $field->value->data[self::UNDECORATED_URI_KEY] = $undecoratedUri;
+            $spiBinaryFileId = $this->getSpiBinaryFileId($binaryFile->uri);
+            if ($spiBinaryFileId !== null) {
+                $field->value->data[self::SPI_BINARY_FILE_ID_KEY] = $spiBinaryFileId;
             }
         }
     }
 
     /**
-     * Returns the URI without the SiteAccess-aware URL prefix or null if the URL decorator alone cannot rebuild the URI.
+     * Returns the ID used by the binary data handler or null if the handler cannot rebuild the URI from it.
      */
-    private function undecorateUri(?string $uri): ?string
+    private function getSpiBinaryFileId(?string $uri): ?string
     {
-        if ($this->urlDecorator === null || $uri === null) {
+        if ($uri === null) {
             return null;
         }
 
         try {
-            $undecoratedUri = $this->urlDecorator->undecorate($uri);
+            $spiBinaryFileId = $this->binarydataHandler->getIdFromUri($uri);
         } catch (InvalidBinaryPrefixException $e) {
             return null;
         }
 
-        return $this->urlDecorator->decorate($undecoratedUri) === $uri ? $undecoratedUri : null;
+        return $this->binarydataHandler->getUri($spiBinaryFileId) === $uri ? $spiBinaryFileId : null;
     }
 
     public function deleteFieldData(

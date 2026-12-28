@@ -16,7 +16,7 @@ use Ibexa\Core\FieldType\FieldType;
 use Ibexa\Core\FieldType\ValidationError;
 use Ibexa\Core\FieldType\Validator;
 use Ibexa\Core\FieldType\Value as BaseValue;
-use Ibexa\Core\IO\UrlDecorator;
+use Ibexa\Core\IO\IOBinarydataHandler;
 use JMS\TranslationBundle\Model\Message;
 use JMS\TranslationBundle\Translation\TranslationContainerInterface;
 
@@ -61,7 +61,7 @@ class Type extends FieldType implements TranslationContainerInterface
     /** @var array<string> */
     private array $mimeTypes;
 
-    private ?UrlDecorator $urlDecorator;
+    private IOBinarydataHandler $binarydataHandler;
 
     /**
      * @param array<Validator> $validators
@@ -69,12 +69,12 @@ class Type extends FieldType implements TranslationContainerInterface
      */
     public function __construct(
         array $validators,
-        array $mimeTypes = [],
-        ?UrlDecorator $urlDecorator = null
+        array $mimeTypes,
+        IOBinarydataHandler $binarydataHandler
     ) {
         $this->validators = $validators;
         $this->mimeTypes = $mimeTypes;
-        $this->urlDecorator = $urlDecorator;
+        $this->binarydataHandler = $binarydataHandler;
     }
 
     /**
@@ -464,7 +464,7 @@ class Type extends FieldType implements TranslationContainerInterface
     }
 
     /**
-     * Returns the image URI built with the URL prefix of the current SiteAccess.
+     * Returns the image URI built by the binary data handler of the current SiteAccess.
      *
      * @param mixed $data
      */
@@ -474,8 +474,8 @@ class Type extends FieldType implements TranslationContainerInterface
             return null;
         }
 
-        if ($this->urlDecorator !== null && isset($data[ImageStorage::UNDECORATED_URI_KEY])) {
-            return $this->urlDecorator->decorate($data[ImageStorage::UNDECORATED_URI_KEY]);
+        if (isset($data[ImageStorage::SPI_BINARY_FILE_ID_KEY])) {
+            return $this->binarydataHandler->getUri($data[ImageStorage::SPI_BINARY_FILE_ID_KEY]);
         }
 
         return $data['uri'] ?? null;

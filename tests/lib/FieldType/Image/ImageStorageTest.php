@@ -16,15 +16,16 @@ use Ibexa\Core\FieldType\Image\AliasCleanerInterface;
 use Ibexa\Core\FieldType\Image\ImageStorage;
 use Ibexa\Core\FieldType\Image\ImageStorage\Gateway;
 use Ibexa\Core\FieldType\Image\PathGenerator;
-use Ibexa\Core\FieldType\Image\Type as ImageType;
 use Ibexa\Core\FieldType\Validator\FileExtensionBlackListValidator;
 use Ibexa\Core\IO\FilePathNormalizerInterface;
+use Ibexa\Core\IO\IOBinarydataHandler;
+use Ibexa\Core\IO\IOBinarydataHandler\Flysystem;
 use Ibexa\Core\IO\IOConfigProvider;
 use Ibexa\Core\IO\IOServiceInterface;
 use Ibexa\Core\IO\MetadataHandler;
-use Ibexa\Core\IO\UrlDecorator;
 use Ibexa\Core\IO\UrlDecorator\AbsolutePrefix;
 use Ibexa\Core\IO\Values\BinaryFile;
+use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -34,106 +35,53 @@ final class ImageStorageTest extends TestCase
 {
     private const BINARY_FILE_ID = '1/2/3/image.jpg';
 
-    public function testGetFieldDataStoresUriWithoutUrlPrefix(): void
-    {
-        $field = $this->getFieldData(
-            '/var/site/storage/images/1/2/3/image.jpg',
-            $this->createUrlDecorator('var/site/storage')
-        );
-
-        self::assertSame('/var/site/storage/images/1/2/3/image.jpg', $this->getData($field)['uri']);
-        self::assertSame('images/1/2/3/image.jpg', $this->getData($field)[ImageStorage::UNDECORATED_URI_KEY]);
-    }
-
-    public function testGetFieldDataStoresUriWithoutUrlPrefixContainingHost(): void
-    {
-        $field = $this->getFieldData(
-            'https://static.example.com/var/site/storage/images/1/2/3/image.jpg',
-            $this->createUrlDecorator('https://static.example.com/var/site/storage')
-        );
-
-        self::assertSame('images/1/2/3/image.jpg', $this->getData($field)[ImageStorage::UNDECORATED_URI_KEY]);
-    }
-
-    public function testGetFieldDataSkipsUriNotBuiltWithUrlPrefix(): void
-    {
-        $field = $this->getFieldData(
-            'https://cdn.example.com/custom/1/2/3/image.jpg',
-            $this->createUrlDecorator('var/site/storage')
-        );
-
-        self::assertSame('https://cdn.example.com/custom/1/2/3/image.jpg', $this->getData($field)['uri']);
-        self::assertArrayNotHasKey(ImageStorage::UNDECORATED_URI_KEY, $this->getData($field));
-    }
-
-    public function testGetFieldDataSkipsUriWhichCannotBeRebuiltFromUndecoratedUri(): void
-    {
-        $field = $this->getFieldData(
-            '/var/site/storage//images/1/2/3/image.jpg',
-            $this->createUrlDecorator('var/site/storage')
-        );
-
-        self::assertSame('/var/site/storage//images/1/2/3/image.jpg', $this->getData($field)['uri']);
-        self::assertArrayNotHasKey(ImageStorage::UNDECORATED_URI_KEY, $this->getData($field));
-    }
-
-    public function testGetFieldDataWithoutUrlDecorator(): void
-    {
-        $field = $this->getFieldData('/var/site/storage/images/1/2/3/image.jpg', null);
-
-        self::assertSame('/var/site/storage/images/1/2/3/image.jpg', $this->getData($field)['uri']);
-        self::assertArrayNotHasKey(ImageStorage::UNDECORATED_URI_KEY, $this->getData($field));
-    }
-
     /**
-     * The persistence cache hands the field data loaded for one SiteAccess to every other SiteAccess.
-     *
-     * @dataProvider provideUrlPrefixesOfLoadingAndReadingSiteAccess
+     * @dataProvider provideDataForTestGetFieldData
      */
-    public function testFieldValueUriUsesUrlPrefixOfReadingSiteAccess(
-        string $loadingUrlPrefix,
-        string $loadedUri,
-        string $readingUrlPrefix,
-        string $expectedUri
+    public function testGetFieldData(
+        string $urlPrefix,
+        string $uri,
+        ?string $expectedSpiBinaryFileId
     ): void {
-        $field = $this->getFieldData($loadedUri, $this->createUrlDecorator($loadingUrlPrefix));
-        $fieldType = new ImageType([], [], $this->createUrlDecorator($readingUrlPrefix));
+        $data = $this->getData($this->getFieldData($uri, $this->createBinarydataHandler($urlPrefix)));
 
-        $value = $fieldType->fromPersistenceValue($field->value);
-
-        self::assertSame($expectedUri, $value->uri);
+        self::assertSame($uri, $data['uri']);
+        self::assertSame($expectedSpiBinaryFileId, $data[ImageStorage::SPI_BINARY_FILE_ID_KEY] ?? null);
     }
 
     /**
-     * @return iterable<string, array{string, string, string, string}>
+     * @return iterable<string, array{string, string, string|null}>
      */
-    public function provideUrlPrefixesOfLoadingAndReadingSiteAccess(): iterable
+    public static function provideDataForTestGetFieldData(): iterable
     {
-        yield 'loaded with a host prefix, read with a path prefix' => [
-            'https://static.example.com/var/site/storage',
-            'https://static.example.com/var/site/storage/images/1/2/3/image.jpg',
+        yield 'path prefix' => [
             'var/site/storage',
             '/var/site/storage/images/1/2/3/image.jpg',
+            'images/1/2/3/image.jpg',
         ];
 
-        yield 'loaded with a path prefix, read with a host prefix' => [
-            'var/site/storage',
-            '/var/site/storage/images/1/2/3/image.jpg',
+        yield 'prefix with a host' => [
             'https://static.example.com/var/site/storage',
             'https://static.example.com/var/site/storage/images/1/2/3/image.jpg',
+            'images/1/2/3/image.jpg',
         ];
 
-        yield 'loaded and read with the same prefix' => [
+        yield 'URI not built with the prefix' => [
             'var/site/storage',
-            '/var/site/storage/images/1/2/3/image.jpg',
+            'https://cdn.example.com/custom/1/2/3/image.jpg',
+            null,
+        ];
+
+        yield 'URI which cannot be rebuilt from the binary file ID' => [
             'var/site/storage',
-            '/var/site/storage/images/1/2/3/image.jpg',
+            '/var/site/storage//images/1/2/3/image.jpg',
+            null,
         ];
     }
 
     private function getFieldData(
         string $binaryFileUri,
-        ?UrlDecorator $urlDecorator
+        IOBinarydataHandler $binarydataHandler
     ): Field {
         $ioService = $this->createStub(IOServiceInterface::class);
         $ioService->method('loadBinaryFile')->willReturnMap([
@@ -151,7 +99,7 @@ final class ImageStorageTest extends TestCase
             $this->createStub(AliasCleanerInterface::class),
             $this->createStub(FilePathNormalizerInterface::class),
             $this->createStub(FileExtensionBlackListValidator::class),
-            $urlDecorator
+            $binarydataHandler
         );
 
         $field = new Field([
@@ -179,11 +127,11 @@ final class ImageStorageTest extends TestCase
         return $data;
     }
 
-    private function createUrlDecorator(string $urlPrefix): AbsolutePrefix
+    private function createBinarydataHandler(string $urlPrefix): Flysystem
     {
         $ioConfigProvider = $this->createStub(IOConfigProvider::class);
         $ioConfigProvider->method('getUrlPrefix')->willReturn($urlPrefix);
 
-        return new AbsolutePrefix($ioConfigProvider);
+        return new Flysystem($this->createStub(FilesystemOperator::class), new AbsolutePrefix($ioConfigProvider));
     }
 }
