@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class RequestTypeResolverTest extends TestCase
 {
+    private const DEFAULT_GRAPHQL_PATTERN = '^/graphql(/|$)';
+
     /**
      * @dataProvider provideRequests
      *
@@ -40,13 +42,15 @@ final class RequestTypeResolverTest extends TestCase
      */
     public function provideRequests(): iterable
     {
-        yield 'web page' => ['/products', [], '^/graphql', RequestTypeResolver::TYPE_WEB];
-        yield 'rest by attribute' => ['/api/ibexa/v2/content', ['is_rest_request' => true], '^/graphql', RequestTypeResolver::TYPE_REST];
-        yield 'rest attribute must be strictly true' => ['/api', ['is_rest_request' => 'yes'], '^/graphql', RequestTypeResolver::TYPE_WEB];
-        yield 'graphql by path' => ['/graphql', [], '^/graphql', RequestTypeResolver::TYPE_GRAPHQL];
-        yield 'graphql by path without siteaccess prefix' => ['/site/graphql', ['semanticPathinfo' => '/graphql'], '^/graphql', RequestTypeResolver::TYPE_GRAPHQL];
+        yield 'web page' => ['/products', [], self::DEFAULT_GRAPHQL_PATTERN, RequestTypeResolver::TYPE_WEB];
+        yield 'rest by attribute' => ['/api/ibexa/v2/content', ['is_rest_request' => true], self::DEFAULT_GRAPHQL_PATTERN, RequestTypeResolver::TYPE_REST];
+        yield 'rest attribute must be strictly true' => ['/api', ['is_rest_request' => 'yes'], self::DEFAULT_GRAPHQL_PATTERN, RequestTypeResolver::TYPE_WEB];
+        yield 'graphql by path' => ['/graphql', [], self::DEFAULT_GRAPHQL_PATTERN, RequestTypeResolver::TYPE_GRAPHQL];
+        yield 'graphql sub path' => ['/graphql/batch', [], self::DEFAULT_GRAPHQL_PATTERN, RequestTypeResolver::TYPE_GRAPHQL];
+        yield 'page whose path only starts with graphql' => ['/graphql-guide', [], self::DEFAULT_GRAPHQL_PATTERN, RequestTypeResolver::TYPE_WEB];
+        yield 'graphql by path without siteaccess prefix' => ['/site/graphql', ['semanticPathinfo' => '/graphql'], self::DEFAULT_GRAPHQL_PATTERN, RequestTypeResolver::TYPE_GRAPHQL];
         yield 'custom graphql pattern' => ['/gql/v1', [], '^/gql', RequestTypeResolver::TYPE_GRAPHQL];
         yield 'empty pattern disables graphql' => ['/graphql', [], '', RequestTypeResolver::TYPE_WEB];
-        yield 'rest wins over graphql' => ['/graphql', ['is_rest_request' => true], '^/graphql', RequestTypeResolver::TYPE_REST];
+        yield 'rest wins over graphql' => ['/graphql', ['is_rest_request' => true], self::DEFAULT_GRAPHQL_PATTERN, RequestTypeResolver::TYPE_REST];
     }
 }

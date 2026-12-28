@@ -45,10 +45,11 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
     private const NO_STORE_ATTRIBUTE = '_ibexa_maintenance_no_store';
 
     /**
+     * Anchored, so a URL alias such as "/_wdtfoo" stays in maintenance.
      * The last two are requested by Varnish itself (user context hash and invalidate token), which aborts on a 5xx.
      */
     private const BUILT_IN_EXCLUDED_PATHS = [
-        '^/_(profiler|wdt)',
+        '^/_(profiler|wdt)(/|$)',
         '^/_maintenance/',
         '^/_fos_user_context_hash$',
         '^/_ibexa_http_invalidatetoken$',
