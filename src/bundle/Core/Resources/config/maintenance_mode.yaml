@@ -41,10 +41,7 @@ services:
     Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface:
         alias: Ibexa\Core\MaintenanceMode\MaintenanceModeService
 
-    Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer:
-        arguments:
-            $twig: '@twig'
-            $logger: '@logger'
+    Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer: ~
 
     Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer: ~
 
