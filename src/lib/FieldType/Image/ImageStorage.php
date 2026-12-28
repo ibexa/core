@@ -16,7 +16,9 @@ use Ibexa\Core\Base\Exceptions\ContentFieldValidationException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\FieldType\Image\ImageStorage\Gateway;
 use Ibexa\Core\FieldType\Validator\FileExtensionBlackListValidator;
+use Ibexa\Core\IO\Exception\InvalidBinaryPrefixException;
 use Ibexa\Core\IO\FilePathNormalizerInterface;
+use Ibexa\Core\IO\IOBinarydataHandler;
 use Ibexa\Core\IO\IOServiceInterface;
 use Ibexa\Core\IO\MetadataHandler;
 
@@ -25,6 +27,13 @@ use Ibexa\Core\IO\MetadataHandler;
  */
 class ImageStorage extends GatewayBasedStorage
 {
+    /**
+     * ID used by the binary data handler. Unlike the `id` key, it includes the storage prefix (e.g. `images/`).
+     *
+     * @internal
+     */
+    public const SPI_BINARY_FILE_ID_KEY = 'spiBinaryFileId';
+
     /** @var IOServiceInterface */
     protected $ioService;
 
@@ -46,6 +55,8 @@ class ImageStorage extends GatewayBasedStorage
     /** @var FileExtensionBlackListValidator */
     protected $fileExtensionBlackListValidator;
 
+    private IOBinarydataHandler $binarydataHandler;
+
     public function __construct(
         StorageGatewayInterface $gateway,
         IOServiceInterface $ioService,
@@ -53,7 +64,8 @@ class ImageStorage extends GatewayBasedStorage
         MetadataHandler $imageSizeMetadataHandler,
         AliasCleanerInterface $aliasCleaner,
         FilePathNormalizerInterface $filePathNormalizer,
-        FileExtensionBlackListValidator $fileExtensionBlackListValidator
+        FileExtensionBlackListValidator $fileExtensionBlackListValidator,
+        IOBinarydataHandler $binarydataHandler
     ) {
         parent::__construct($gateway);
         $this->ioService = $ioService;
@@ -62,6 +74,7 @@ class ImageStorage extends GatewayBasedStorage
         $this->aliasCleaner = $aliasCleaner;
         $this->filePathNormalizer = $filePathNormalizer;
         $this->fileExtensionBlackListValidator = $fileExtensionBlackListValidator;
+        $this->binarydataHandler = $binarydataHandler;
     }
 
     /**
@@ -175,7 +188,30 @@ class ImageStorage extends GatewayBasedStorage
             $field->value->data['id'] = $binaryFile->id;
             $field->value->data['fileSize'] = $binaryFile->size;
             $field->value->data['uri'] = $binaryFile->uri;
+
+            $spiBinaryFileId = $this->getSpiBinaryFileId($binaryFile->uri);
+            if ($spiBinaryFileId !== null) {
+                $field->value->data[self::SPI_BINARY_FILE_ID_KEY] = $spiBinaryFileId;
+            }
         }
+    }
+
+    /**
+     * Returns the ID used by the binary data handler or null if the handler cannot rebuild the URI from it.
+     */
+    private function getSpiBinaryFileId(?string $uri): ?string
+    {
+        if ($uri === null) {
+            return null;
+        }
+
+        try {
+            $spiBinaryFileId = $this->binarydataHandler->getIdFromUri($uri);
+        } catch (InvalidBinaryPrefixException $e) {
+            return null;
+        }
+
+        return $this->binarydataHandler->getUri($spiBinaryFileId) === $uri ? $spiBinaryFileId : null;
     }
 
     public function deleteFieldData(

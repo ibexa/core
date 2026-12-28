@@ -8,6 +8,7 @@
 namespace Ibexa\Tests\Core\FieldType;
 
 use Ibexa\Contracts\Core\IO\MimeTypeDetector;
+use Ibexa\Contracts\Core\Persistence\Content\FieldValue;
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\FieldType\FieldType;
@@ -16,6 +17,10 @@ use Ibexa\Core\FieldType\Image\Value as ImageValue;
 use Ibexa\Core\FieldType\ValidationError;
 use Ibexa\Core\FieldType\Validator\FileExtensionBlackListValidator;
 use Ibexa\Core\FieldType\Validator\ImageValidator;
+use Ibexa\Core\IO\IOBinarydataHandler\Flysystem;
+use Ibexa\Core\IO\IOConfigProvider;
+use Ibexa\Core\IO\UrlDecorator\AbsolutePrefix;
+use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -71,7 +76,8 @@ class ImageTest extends FieldTypeTest
                 $this->getBlackListValidatorMock(),
                 $this->getImageValidatorMock(),
             ],
-            self::MIME_TYPES
+            self::MIME_TYPES,
+            $this->createBinarydataHandler('var/site/storage')
         );
         $fieldType->setTransformationProcessor($this->getTransformationProcessorMock());
 
@@ -479,6 +485,38 @@ class ImageTest extends FieldTypeTest
             ],
             // @todo: Provide REST upload tests
         ];
+    }
+
+    public function testFromPersistenceValueKeepsStoredUriWithoutBinaryFileId(): void
+    {
+        $fieldType = new ImageType([], [], $this->createBinarydataHandler('https://static.example.com/var/site/storage'));
+
+        $value = $fieldType->fromPersistenceValue(
+            $this->createPersistenceValue(['uri' => '/var/site/storage/images/1/2/3/image.jpg'])
+        );
+
+        self::assertSame('/var/site/storage/images/1/2/3/image.jpg', $value->uri);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function createPersistenceValue(array $data): FieldValue
+    {
+        return new FieldValue([
+            'data' => $data + [
+                'id' => '1/2/3/image.jpg',
+                'fileName' => 'image.jpg',
+            ],
+        ]);
+    }
+
+    private function createBinarydataHandler(string $urlPrefix): Flysystem
+    {
+        $ioConfigProvider = $this->createStub(IOConfigProvider::class);
+        $ioConfigProvider->method('getUrlPrefix')->willReturn($urlPrefix);
+
+        return new Flysystem($this->createStub(FilesystemOperator::class), new AbsolutePrefix($ioConfigProvider));
     }
 
     protected function provideFieldTypeIdentifier()

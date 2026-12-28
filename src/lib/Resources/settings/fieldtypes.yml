@@ -340,6 +340,7 @@ services:
                 - '@Ibexa\Core\FieldType\Validator\FileExtensionBlackListValidator'
                 - '@Ibexa\Core\FieldType\Validator\ImageValidator'
             $mimeTypes: '%ibexa.field_type.ezimage.mime_types%'
+            $binarydataHandler: '@Ibexa\Core\IO\IOBinarydataHandler\SiteAccessDependentBinaryDataHandler'
         parent: Ibexa\Core\FieldType\FieldType
         tags:
             - {name: ibexa.field_type, alias: ezimage}

@@ -21,6 +21,7 @@ use Ibexa\Core\FieldType\Image\PathGenerator;
 use Ibexa\Core\FieldType\Validator\FileExtensionBlackListValidator;
 use Ibexa\Core\IO\Exception\InvalidBinaryFileIdException;
 use Ibexa\Core\IO\FilePathNormalizerInterface;
+use Ibexa\Core\IO\IOBinarydataHandler;
 use Ibexa\Core\IO\IOServiceInterface;
 use Ibexa\Core\IO\MetadataHandler;
 use Ibexa\Core\IO\UrlRedecoratorInterface;
@@ -77,7 +78,8 @@ final class ImageStorageTest extends BaseCoreFieldTypeIntegrationTest
             $this->imageSizeMetadataHandler,
             $this->aliasCleaner,
             $this->filePathNormalizer,
-            $this->fileExtensionBlackListValidator
+            $this->fileExtensionBlackListValidator,
+            $this->createStub(IOBinarydataHandler::class)
         );
     }
 

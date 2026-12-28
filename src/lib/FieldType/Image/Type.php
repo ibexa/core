@@ -16,6 +16,7 @@ use Ibexa\Core\FieldType\FieldType;
 use Ibexa\Core\FieldType\ValidationError;
 use Ibexa\Core\FieldType\Validator;
 use Ibexa\Core\FieldType\Value as BaseValue;
+use Ibexa\Core\IO\IOBinarydataHandler;
 use JMS\TranslationBundle\Model\Message;
 use JMS\TranslationBundle\Translation\TranslationContainerInterface;
 
@@ -60,16 +61,20 @@ class Type extends FieldType implements TranslationContainerInterface
     /** @var array<string> */
     private array $mimeTypes;
 
+    private IOBinarydataHandler $binarydataHandler;
+
     /**
      * @param array<Validator> $validators
      * @param array<string> $mimeTypes
      */
     public function __construct(
         array $validators,
-        array $mimeTypes = []
+        array $mimeTypes,
+        IOBinarydataHandler $binarydataHandler
     ) {
         $this->validators = $validators;
         $this->mimeTypes = $mimeTypes;
+        $this->binarydataHandler = $binarydataHandler;
     }
 
     /**
@@ -440,9 +445,7 @@ class Type extends FieldType implements TranslationContainerInterface
                 'fileSize' => (isset($fieldValue->data['fileSize'])
                     ? $fieldValue->data['fileSize']
                     : null),
-                'uri' => (isset($fieldValue->data['uri'])
-                    ? $fieldValue->data['uri']
-                    : null),
+                'uri' => $this->getUri($fieldValue->data),
                 'imageId' => (isset($fieldValue->data['imageId'])
                     ? $fieldValue->data['imageId']
                     : null),
@@ -458,6 +461,24 @@ class Type extends FieldType implements TranslationContainerInterface
         );
 
         return $result;
+    }
+
+    /**
+     * Returns the image URI built by the binary data handler of the current SiteAccess.
+     *
+     * @param mixed $data
+     */
+    private function getUri($data): ?string
+    {
+        if (!is_array($data)) {
+            return null;
+        }
+
+        if (isset($data[ImageStorage::SPI_BINARY_FILE_ID_KEY])) {
+            return $this->binarydataHandler->getUri($data[ImageStorage::SPI_BINARY_FILE_ID_KEY]);
+        }
+
+        return $data['uri'] ?? null;
     }
 
     public function valuesEqual(
