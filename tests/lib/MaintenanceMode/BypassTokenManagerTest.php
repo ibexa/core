@@ -22,9 +22,25 @@ final class BypassTokenManagerTest extends TestCase
         $hash = $manager->hashToken('open-sesame');
 
         self::assertNotSame('open-sesame', $hash);
-        self::assertSame(hash_hmac('sha256', 'open-sesame', 'secret'), $hash);
         self::assertTrue($manager->isTokenValid('open-sesame', $hash));
         self::assertFalse($manager->isTokenValid('wrong', $hash));
+    }
+
+    public function testHashesDoNotUseTheApplicationSecretAsKey(): void
+    {
+        $manager = new BypassTokenManager('secret');
+        $hash = $manager->hashToken('open-sesame');
+
+        self::assertNotSame(hash_hmac('sha256', 'open-sesame', 'secret'), $hash);
+        self::assertNotSame(hash_hmac('sha256', $hash, 'secret'), $manager->createCookieValue($hash));
+    }
+
+    public function testTokenHashIsNotAValidCookie(): void
+    {
+        $manager = new BypassTokenManager('secret');
+        $hash = $manager->hashToken('open-sesame');
+
+        self::assertFalse($manager->isCookieValid($manager->hashToken($hash), $hash));
     }
 
     public function testHashDependsOnTheApplicationSecret(): void

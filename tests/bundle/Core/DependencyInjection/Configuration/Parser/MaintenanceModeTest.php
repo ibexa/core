@@ -55,7 +55,7 @@ final class MaintenanceModeTest extends AbstractParserTestCase
         $this->assertConfigResolverParameterValue('maintenance_mode.rest', true, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.graphql', true, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.excluded_paths', [], 'ibexa_demo_site');
-        $this->assertConfigResolverParameterValue('maintenance_mode.graphql_path_pattern', '^/graphql', 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.graphql_path_pattern', '^/graphql(/|$)', 'ibexa_demo_site');
     }
 
     public function testSettingsAreMappedPerSiteAccess(): void

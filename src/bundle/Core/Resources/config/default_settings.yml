@@ -148,7 +148,7 @@ parameters:
     ibexa.site_access.config.default.maintenance_mode.rest: true
     ibexa.site_access.config.default.maintenance_mode.graphql: true
     ibexa.site_access.config.default.maintenance_mode.excluded_paths: []    # Regular expressions of paths that are never in maintenance
-    ibexa.site_access.config.default.maintenance_mode.graphql_path_pattern: '^/graphql'
+    ibexa.site_access.config.default.maintenance_mode.graphql_path_pattern: '^/graphql(/|$)'
 
     # URL Wilcards
     ibexa.site_access.config.default.url_wildcards.enabled: '%ibexa.url_wildcards.enabled%'

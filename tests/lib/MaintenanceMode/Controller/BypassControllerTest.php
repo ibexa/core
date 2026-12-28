@@ -44,7 +44,7 @@ final class BypassControllerTest extends TestCase
         self::assertTrue($this->tokenManager->isCookieValid($cookies[0]->getValue(), $hash));
         self::assertTrue($cookies[0]->isHttpOnly());
         self::assertTrue($cookies[0]->isSecure());
-        self::assertSame('https://example.com/', $response->getTargetUrl());
+        self::assertSame('/', $response->getTargetUrl());
         self::assertStringContainsString('no-store', (string)$response->headers->get('Cache-Control'));
     }
 
@@ -75,22 +75,27 @@ final class BypassControllerTest extends TestCase
         yield 'no prefix' => [
             'https://example.com/_maintenance/open-sesame',
             ['semanticPathinfo' => '/_maintenance/open-sesame'],
-            'https://example.com/',
+            '/',
         ];
         yield 'semantic path info not set' => [
             'https://example.com/_maintenance/open-sesame',
             [],
-            'https://example.com/',
+            '/',
         ];
         yield 'uri matched siteaccess prefix' => [
             'https://example.com/site_de/_maintenance/open-sesame',
             ['semanticPathinfo' => '/_maintenance/open-sesame'],
-            'https://example.com/site_de/',
+            '/site_de/',
         ];
         yield 'semantic path info is not a suffix' => [
             'https://example.com/site_de/_maintenance/open-sesame',
             ['semanticPathinfo' => '/other'],
-            'https://example.com/',
+            '/',
+        ];
+        yield 'forged host header is not reflected' => [
+            'https://attacker.example/_maintenance/open-sesame',
+            ['semanticPathinfo' => '/_maintenance/open-sesame'],
+            '/',
         ];
     }
 
@@ -114,7 +119,7 @@ final class BypassControllerTest extends TestCase
         $response = $this->createController(new MaintenanceModeFlag([], null, null, $hash))($request, 'open-sesame');
 
         self::assertSame('/subdir/index.php', $request->getBaseUrl());
-        self::assertSame('https://example.com/subdir/index.php/site_de/', $response->getTargetUrl());
+        self::assertSame('/subdir/index.php/site_de/', $response->getTargetUrl());
     }
 
     /**

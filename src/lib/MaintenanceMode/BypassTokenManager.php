@@ -18,23 +18,33 @@ final class BypassTokenManager
     public const COOKIE_NAME = 'ibexa-maintenance-bypass';
     public const HEADER_NAME = 'X-Ibexa-Maintenance-Bypass';
 
-    private string $secret;
+    private const TOKEN_KEY_LABEL = 'ibexa-maintenance-mode-token';
+    private const COOKIE_KEY_LABEL = 'ibexa-maintenance-mode-cookie';
+
+    private string $tokenKey;
+
+    private string $cookieKey;
 
     /**
-     * @param string $secret application secret (kernel.secret) used to sign the cookie
+     * Separate keys are derived from the application secret, so the hashes made here never match a value
+     * signed with kernel.secret elsewhere (e.g. UriSigner), and a token hash is never a valid cookie.
+     *
+     * @param string $secret application secret (kernel.secret)
      */
     public function __construct(string $secret)
     {
-        $this->secret = $secret;
+        $this->tokenKey = hash_hmac('sha256', self::TOKEN_KEY_LABEL, $secret);
+        $this->cookieKey = hash_hmac('sha256', self::COOKIE_KEY_LABEL, $secret);
     }
 
     /**
-     * Keyed hash (HMAC-SHA256 with the application secret). A slow hash such as bcrypt is deliberately not used:
-     * it would run on every request carrying the bypass header, which is slow and a cheap way to burn CPU.
+     * Keyed hash (HMAC-SHA256 with a key derived from the application secret). A slow hash such as bcrypt is
+     * deliberately not used: it would run on every request carrying the bypass header, which is slow and a cheap
+     * way to burn CPU.
      */
     public function hashToken(string $token): string
     {
-        return hash_hmac('sha256', $token, $this->secret);
+        return hash_hmac('sha256', $token, $this->tokenKey);
     }
 
     public function isTokenValid(
@@ -53,7 +63,7 @@ final class BypassTokenManager
      */
     public function createCookieValue(string $hash): string
     {
-        return hash_hmac('sha256', $hash, $this->secret);
+        return hash_hmac('sha256', $hash, $this->cookieKey);
     }
 
     public function isCookieValid(
