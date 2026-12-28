@@ -106,12 +106,12 @@ final class MaintenanceMode extends AbstractParser
     }
 
     /**
-     * Same delimiter wrapping as {@see PathHelper::matches()}.
+     * Validates the pattern exactly as {@see PathHelper::matches()} will use it.
      */
     private static function isValidPattern(string $pattern): bool
     {
         // The warning of an invalid pattern is expected here, the result is reported as a configuration error.
-        return @preg_match("\x01" . $pattern . "\x01", '') !== false;
+        return @preg_match(PathHelper::toRegex($pattern), '') !== false;
     }
 
     /**
