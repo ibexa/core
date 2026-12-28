@@ -28,9 +28,10 @@ use Symfony\Component\Config\Definition\Builder\NodeBuilder;
  *              retry_after: 3600
  *              show_end_date: false
  *              template: '@IbexaCore/maintenance/maintenance.html.twig'
- *              rest: true
- *              graphql: true
+ *              block_rest: true
+ *              block_graphql: true
  *              excluded_paths: ['^/health']
+ *              rest_path_pattern: '^/api/ibexa/'
  *              graphql_path_pattern: '^/graphql(/|$)'
  * ```
  *
@@ -44,9 +45,10 @@ final class MaintenanceMode extends AbstractParser
         'retry_after',
         'show_end_date',
         'template',
-        'rest',
-        'graphql',
+        'block_rest',
+        'block_graphql',
         'excluded_paths',
+        'rest_path_pattern',
         'graphql_path_pattern',
     ];
 
@@ -76,20 +78,27 @@ final class MaintenanceMode extends AbstractParser
                     ->scalarNode('template')
                         ->info('Twig template of the web maintenance page.')
                     ->end()
-                    ->booleanNode('rest')
-                        ->info('Whether REST requests get the maintenance response.')
+                    ->booleanNode('block_rest')
+                        ->info('Whether REST requests get the maintenance response. Set to false to keep REST available during maintenance.')
                     ->end()
-                    ->booleanNode('graphql')
-                        ->info('Whether GraphQL requests get the maintenance response.')
+                    ->booleanNode('block_graphql')
+                        ->info('Whether GraphQL requests get the maintenance response. Set to false to keep GraphQL available during maintenance.')
                     ->end()
                     ->arrayNode('excluded_paths')
                         ->info('Regular expressions (without delimiters) of paths that are never in maintenance.')
-                        ->example(['^/health', '^/api/ibexa/v2/user/sessions'])
+                        ->example(['^/health', '^/api/ibexa/[^/]+/user/sessions'])
                         ->scalarPrototype()
                             ->validate()
                                 ->ifTrue(static fn ($pattern): bool => !self::isValidPattern((string)$pattern))
                                 ->thenInvalid('Invalid regular expression in maintenance_mode.excluded_paths: %s.')
                             ->end()
+                        ->end()
+                    ->end()
+                    ->scalarNode('rest_path_pattern')
+                        ->info('Regular expression (without delimiters) of the paths handled as REST requests, in addition to requests ibexa/rest marks as REST. Covers every REST version.')
+                        ->validate()
+                            ->ifTrue(static fn ($pattern): bool => !self::isValidPattern((string)$pattern))
+                            ->thenInvalid('Invalid regular expression in maintenance_mode.rest_path_pattern: %s.')
                         ->end()
                     ->end()
                     ->scalarNode('graphql_path_pattern')

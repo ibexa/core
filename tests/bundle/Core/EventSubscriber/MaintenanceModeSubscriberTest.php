@@ -54,9 +54,10 @@ final class MaintenanceModeSubscriberTest extends TestCase
             'maintenance_mode.retry_after' => 3600,
             'maintenance_mode.show_end_date' => false,
             'maintenance_mode.template' => 'maintenance.twig',
-            'maintenance_mode.rest' => true,
-            'maintenance_mode.graphql' => true,
+            'maintenance_mode.block_rest' => true,
+            'maintenance_mode.block_graphql' => true,
             'maintenance_mode.excluded_paths' => ['^/health'],
+            'maintenance_mode.rest_path_pattern' => '^/api/ibexa/',
             'maintenance_mode.graphql_path_pattern' => '^/graphql(/|$)',
         ];
     }
@@ -114,6 +115,13 @@ final class MaintenanceModeSubscriberTest extends TestCase
             ['HTTP_ACCEPT' => 'application/xml'],
             'application/vnd.ibexa.api.ErrorMessage+xml',
             '<errorCode>503</errorCode>',
+        ];
+        yield 'rest by path, not marked by ibexa/rest' => [
+            '/api/ibexa/v3/products',
+            [],
+            ['HTTP_ACCEPT' => '*/*'],
+            'application/vnd.ibexa.api.ErrorMessage+json',
+            '"errorCode":503',
         ];
         yield 'graphql' => ['/graphql', [], [], 'application/json', '"errors"'];
         yield 'url alias starting like the web debug toolbar' => ['/_wdtfoo', [], [], 'text/html', 'web page for site'];
@@ -208,8 +216,9 @@ final class MaintenanceModeSubscriberTest extends TestCase
         yield 'invalidate token behind siteaccess prefix' => ['/site/_ibexa_http_invalidatetoken', ['semanticPathinfo' => '/_ibexa_http_invalidatetoken']];
         yield 'allowed ip' => ['/products', [], ['REMOTE_ADDR' => '203.0.113.7'], [], [], ['maintenance_mode.allowed_ips' => ['203.0.113.0/24']]];
         yield 'bypass header' => ['/products', [], [], [BypassTokenManager::HEADER_NAME => self::TOKEN]];
-        yield 'rest disabled' => ['/api', ['is_rest_request' => true], [], [], [], ['maintenance_mode.rest' => false]];
-        yield 'graphql disabled' => ['/graphql', [], [], [], [], ['maintenance_mode.graphql' => false]];
+        yield 'rest not blocked' => ['/api', ['is_rest_request' => true], [], [], [], ['maintenance_mode.block_rest' => false]];
+        yield 'rest by path not blocked' => ['/api/ibexa/v3/products', [], [], [], [], ['maintenance_mode.block_rest' => false]];
+        yield 'graphql not blocked' => ['/graphql', [], [], [], [], ['maintenance_mode.block_graphql' => false]];
     }
 
     public function testLeavesRequestWithValidBypassCookieAlone(): void
@@ -347,7 +356,7 @@ final class MaintenanceModeSubscriberTest extends TestCase
     }
 
     /**
-     * @dataProvider provideRestAndGraphQlRequests
+     * @dataProvider provideRemoteApiRequests
      *
      * @param array<string, mixed> $attributes
      */
@@ -367,10 +376,10 @@ final class MaintenanceModeSubscriberTest extends TestCase
     /**
      * @return iterable<string, array{string, array<string, mixed>, string}>
      */
-    public function provideRestAndGraphQlRequests(): iterable
+    public function provideRemoteApiRequests(): iterable
     {
-        yield 'rest disabled' => ['/api', ['is_rest_request' => true], 'maintenance_mode.rest'];
-        yield 'graphql disabled' => ['/graphql', [], 'maintenance_mode.graphql'];
+        yield 'rest not blocked' => ['/api', ['is_rest_request' => true], 'maintenance_mode.block_rest'];
+        yield 'graphql not blocked' => ['/graphql', [], 'maintenance_mode.block_graphql'];
     }
 
     public function testIgnoresSubRequestsAndRequestsWithoutSiteAccess(): void
