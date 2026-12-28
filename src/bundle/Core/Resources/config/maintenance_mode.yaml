@@ -52,9 +52,6 @@ services:
     Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer: ~
 
     Ibexa\Core\MaintenanceMode\Controller\BypassController:
-        arguments:
-            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
-            $bypassTokenManager: '@Ibexa\Core\MaintenanceMode\BypassTokenManager'
         tags:
             - controller.service_arguments
 
