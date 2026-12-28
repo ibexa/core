@@ -51,7 +51,7 @@ final class MaintenanceModeSubscriberTest extends TestCase
             'maintenance_mode.rest' => true,
             'maintenance_mode.graphql' => true,
             'maintenance_mode.excluded_paths' => ['^/health'],
-            'maintenance_mode.graphql_path_pattern' => '^/graphql',
+            'maintenance_mode.graphql_path_pattern' => '^/graphql(/|$)',
         ];
     }
 
@@ -110,6 +110,7 @@ final class MaintenanceModeSubscriberTest extends TestCase
             '<errorCode>503</errorCode>',
         ];
         yield 'graphql' => ['/graphql', [], [], 'application/json', '"errors"'];
+        yield 'url alias starting like the web debug toolbar' => ['/_wdtfoo', [], [], 'text/html', 'web page for site'];
     }
 
     /**
