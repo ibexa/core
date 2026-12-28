@@ -14,11 +14,14 @@ use Ibexa\Contracts\Test\Core\IbexaKernelTestCase;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
+use Ibexa\Tests\Integration\Core\TestKernel;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * Runs the maintenance mode subscriber from the booted test kernel, with its real collaborators
@@ -34,9 +37,7 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
     {
         $this->getIbexaTestCore();
 
-        $lockFile = self::getContainer()->getParameter('ibexa.maintenance_mode.lock_file');
-        self::assertIsString($lockFile);
-        $this->lockFile = $lockFile;
+        $this->lockFile = TestKernel::getMaintenanceModeLockFile();
         $this->removeLockFile();
     }
 
@@ -65,6 +66,26 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         self::assertNotNull($response);
         self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
         self::assertSame('3600', $response->headers->get('Retry-After'));
+    }
+
+    /**
+     * Through the real kernel.request listeners: the SiteAccess is matched before, routing has not run after.
+     */
+    public function testAnswersThroughTheKernelRequestListenersBeforeRouting(): void
+    {
+        $this->writeLockFile(['targets' => '*']);
+
+        $request = Request::create('/products');
+        $event = new RequestEvent(self::$kernel, $request, HttpKernelInterface::MAIN_REQUEST);
+        $this->getIbexaTestCore()
+            ->getServiceByClassName(EventDispatcherInterface::class, 'event_dispatcher')
+            ->dispatch($event, KernelEvents::REQUEST);
+
+        $response = $event->getResponse();
+        self::assertNotNull($response);
+        self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
+        self::assertInstanceOf(SiteAccess::class, $request->attributes->get('siteaccess'));
+        self::assertFalse($request->attributes->has('_route'));
     }
 
     public function testMaintenanceResponseIsNotStoredBySharedCaches(): void
