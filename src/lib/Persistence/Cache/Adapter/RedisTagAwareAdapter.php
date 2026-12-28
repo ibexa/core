@@ -1,0 +1,408 @@
+<?php
+
+/**
+ * @copyright Copyright (C) Ibexa AS. All rights reserved.
+ * @license For full copyright and license information view LICENSE file distributed with this source code.
+ */
+declare(strict_types=1);
+
+namespace Ibexa\Core\Persistence\Cache\Adapter;
+
+use Predis\ClientInterface as PredisClientInterface;
+use Predis\Connection\Aggregate\ClusterInterface as Predis1ClusterInterface;
+use Predis\Connection\Cluster\ClusterInterface as Predis2ClusterInterface;
+use Predis\Response\ErrorInterface as PredisErrorInterface;
+use RedisException;
+use Symfony\Component\Cache\Adapter\AbstractTagAwareAdapter;
+use Symfony\Component\Cache\Adapter\RedisTagAwareAdapter as SymfonyRedisTagAwareAdapter;
+use Symfony\Component\Cache\Marshaller\DefaultMarshaller;
+use Symfony\Component\Cache\Marshaller\MarshallerInterface;
+use Symfony\Component\Cache\Marshaller\TagAwareMarshaller;
+use Symfony\Component\Cache\PruneableInterface;
+use Symfony\Component\Cache\Traits\RedisClusterProxy;
+use Symfony\Component\Cache\Traits\RedisProxy;
+
+/**
+ * Keeps tag sets consistent with the cache items they reference.
+ *
+ * Compared to the Symfony adapter:
+ *  - saving an item always (re-)adds it to all of its tags, also if another process invalidated them since it was read,
+ *  - deleting an item does not remove tag references of an item saved by another process in the meantime,
+ *  - invalidating a tag also removes references to the invalidated items from their other tags,
+ *  - {@see prune()} removes the remaining references: to items which expired, were evicted, or lost the tag since.
+ *
+ * All but the first rely on Lua scripts accessing items and tags at once, so they need all keys on a single (master)
+ * node. On sharded setups references are left in place on delete and invalidation, and pruning is not supported.
+ *
+ * @internal
+ */
+final class RedisTagAwareAdapter extends SymfonyRedisTagAwareAdapter implements PruneableInterface
+{
+    /** @see AbstractTagAwareAdapter::TAGS_PREFIX */
+    private const TAGS_PREFIX = "\0tags\0";
+
+    private const SCAN_COUNT = 1000;
+    private const TAGS_PER_SCRIPT = 50;
+    private const RELATIONS_PER_SCRIPT = 1000;
+
+    /**
+     * Functions shared by the scripts below, relying on the format of {@see TagAwareMarshaller}.
+     *
+     * An item is considered tagged if its tags can't be recognized (e.g. are compressed), to never lose a reference.
+     */
+    private const FUNCTIONS = <<<'LUA'
+        redis.replicate_commands()
+
+        -- returns serialized tags of an item, or nil if there is no item or it has an unknown format
+        local function getTags(key)
+            local header = redis.call('GETRANGE', key, 0, 12)
+            if #header < 13 or header:byte(1) ~= 0x9D or header:byte(6) ~= 0 or header:byte(10) ~= 0x5F then
+                return nil
+            end
+            local length = header:byte(11) * 65536 + header:byte(12) * 256 + header:byte(13)
+            if length == 0 then
+                return ''
+            end
+
+            return redis.call('GETRANGE', key, 13, 12 + length)
+        end
+
+        local function isTagged(key, tagId)
+            if redis.call('EXISTS', key) == 0 then
+                return false
+            end
+            local tags = getTags(key)
+            if tags == nil then
+                return true
+            end
+            if tags == '' then
+                return false
+            end
+
+            local _, position = tagId:find('\0tags\0', 1, true)
+            local tag = tagId:sub(position + 1)
+            if tags:sub(1, 2) == 'a:' then
+                return tags:find('"' .. tag .. '"', 1, true) ~= nil
+            end
+            if tags:sub(1, 4) == '\0\0\0\2' and #tag < 256 then
+                -- igbinary, strings are preceded by type and length
+                return tags:find('\17' .. string.char(#tag) .. tag, 1, true) ~= nil
+            end
+
+            return true
+        end
+
+LUA;
+
+    /**
+     * ARGV: key prefix, followed by pairs of tag id and item id.
+     */
+    private const REMOVE_RELATIONS_SCRIPT = self::FUNCTIONS . <<<'LUA'
+        for i = 2, #ARGV, 2 do
+            if not isTagged(ARGV[1] .. ARGV[i + 1], ARGV[i]) then
+                redis.call('SREM', ARGV[1] .. ARGV[i], ARGV[i + 1])
+            end
+        end
+
+        return 1
+LUA;
+
+    /**
+     * ARGV: key prefix, count, followed by pairs of (prefixed) tag id and cursor.
+     *
+     * Deletes one batch of items per tag. Returns pairs of tag id and cursor for tags with references left to check,
+     * and pairs of id and serialized tags of the deleted items.
+     */
+    private const INVALIDATE_SCRIPT = self::FUNCTIONS . <<<'LUA'
+        local unfinished = {}
+        local deleted = {}
+        for i = 3, #ARGV, 2 do
+            local tagId = ARGV[i]
+            local result = redis.call('SSCAN', tagId, ARGV[i + 1], 'COUNT', ARGV[2])
+            for _, id in ipairs(result[2]) do
+                local tags = getTags(ARGV[1] .. id)
+                redis.call('DEL', ARGV[1] .. id)
+                redis.call('SREM', tagId, id)
+                if tags ~= nil and tags ~= '' then
+                    table.insert(deleted, id)
+                    table.insert(deleted, tags)
+                end
+            end
+            if result[1] ~= '0' then
+                table.insert(unfinished, tagId)
+                table.insert(unfinished, result[1])
+            end
+        end
+
+        return {unfinished, deleted}
+LUA;
+
+    /**
+     * ARGV: cursor, pattern, count.
+     */
+    private const SCAN_SCRIPT = <<<'LUA'
+        return redis.call('SCAN', ARGV[1], 'MATCH', ARGV[2], 'COUNT', ARGV[3])
+LUA;
+
+    /**
+     * ARGV: key prefix, count, followed by pairs of (prefixed) tag id and cursor.
+     *
+     * Checks one batch of references per tag, returns pairs of tag id and cursor for those with references left to check.
+     */
+    private const PRUNE_SCRIPT = self::FUNCTIONS . <<<'LUA'
+        local unfinished = {}
+        for i = 3, #ARGV, 2 do
+            local tag = ARGV[i]
+            if redis.call('TYPE', tag).ok == 'set' then
+                local result = redis.call('SSCAN', tag, ARGV[i + 1], 'COUNT', ARGV[2])
+                for _, id in ipairs(result[2]) do
+                    if not isTagged(ARGV[1] .. id, tag) then
+                        redis.call('SREM', tag, id)
+                    end
+                end
+                if result[1] ~= '0' then
+                    table.insert(unfinished, tag)
+                    table.insert(unfinished, result[1])
+                end
+            end
+        end
+
+        return unfinished
+LUA;
+
+    /** @var mixed One of the clients supported by the constructor, Symfony proxies forward calls using __call() */
+    private $redis;
+
+    private string $tagIdPrefix;
+
+    private MarshallerInterface $tagsMarshaller;
+
+    /**
+     * @param \Redis|\RedisArray|\RedisCluster|PredisClientInterface|RedisProxy|RedisClusterProxy $redis
+     */
+    public function __construct(
+        $redis,
+        string $namespace = '',
+        int $defaultLifetime = 0,
+        ?MarshallerInterface $marshaller = null
+    ) {
+        parent::__construct($redis, $namespace, $defaultLifetime, $marshaller);
+
+        $this->redis = $redis;
+        $this->tagsMarshaller = $marshaller ?? new DefaultMarshaller();
+        $this->tagIdPrefix = ($namespace === '' ? '' : $namespace . ':') . self::TAGS_PREFIX;
+    }
+
+    public function prune(): bool
+    {
+        if ($this->isSharded()) {
+            if ($this->logger !== null) {
+                $this->logger->warning('Pruning cache tags is not supported on sharded Redis setups.');
+            }
+
+            return false;
+        }
+
+        try {
+            $keyPrefix = $this->getKeyPrefix();
+            $cursor = '0';
+            do {
+                [$cursor, $tagIds] = $this->executeScript(
+                    self::SCAN_SCRIPT,
+                    [$cursor, $keyPrefix . $this->tagIdPrefix . '*', self::SCAN_COUNT]
+                );
+
+                foreach (array_chunk($tagIds, self::TAGS_PER_SCRIPT) as $chunk) {
+                    $this->pruneTags($keyPrefix, $chunk);
+                }
+            } while ($cursor !== '0');
+        } catch (\Exception $e) {
+            if ($this->logger !== null) {
+                $this->logger->warning('Failed to prune cache tags: ' . $e->getMessage(), ['exception' => $e]);
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @param array<string, string[]> $addTagData
+     * @param array<string, string[]> $delTagData
+     *
+     * @return string[]
+     */
+    protected function doSave(
+        array $values,
+        int $lifetime,
+        array $addTagData = [],
+        array $delTagData = []
+    ): array {
+        // Symfony only passes tags which were not on the item when it was read, but these might be invalidated since
+        foreach ($values as $id => $value) {
+            foreach ($value['tags'] ?? [] as $tag) {
+                $tagId = $this->tagIdPrefix . $tag;
+                if (!in_array($id, $addTagData[$tagId] ?? [], true)) {
+                    $addTagData[$tagId][] = $id;
+                }
+            }
+        }
+
+        return parent::doSave($values, $lifetime, $addTagData, $delTagData);
+    }
+
+    /**
+     * Unlike the parent, also removes references to the invalidated items from all of their other tags.
+     *
+     * @param string[] $tagIds
+     */
+    protected function doInvalidate(array $tagIds): bool
+    {
+        if ($this->isSharded()) {
+            return parent::doInvalidate($tagIds);
+        }
+
+        $keyPrefix = $this->getKeyPrefix();
+        foreach (array_chunk($tagIds, self::TAGS_PER_SCRIPT) as $chunk) {
+            $unfinished = [];
+            foreach ($chunk as $tagId) {
+                array_push($unfinished, $keyPrefix . $tagId, '0');
+            }
+
+            while (!empty($unfinished)) {
+                [$unfinished, $deleted] = $this->executeScript(
+                    self::INVALIDATE_SCRIPT,
+                    array_merge([$keyPrefix, self::SCAN_COUNT], $unfinished)
+                );
+                $this->doDeleteTagRelations($this->getTagRelations($deleted));
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param string[] $deletedItems pairs of id and serialized tags
+     *
+     * @return array<string, string[]>
+     */
+    private function getTagRelations(array $deletedItems): array
+    {
+        $tagData = [];
+        foreach (array_chunk($deletedItems, 2) as [$id, $serializedTags]) {
+            try {
+                $tags = $this->tagsMarshaller->unmarshall($serializedTags);
+            } catch (\Exception $e) {
+                // References are left for prune()
+                continue;
+            }
+
+            foreach ((array)$tags as $tag) {
+                $tagData[$this->tagIdPrefix . $tag][] = $id;
+            }
+        }
+
+        return $tagData;
+    }
+
+    /**
+     * @param array<string, string[]> $tagData
+     */
+    protected function doDeleteTagRelations(array $tagData): bool
+    {
+        if ($this->isSharded()) {
+            return true;
+        }
+
+        $keyPrefix = $this->getKeyPrefix();
+        $relations = [];
+        foreach ($tagData as $tagId => $ids) {
+            foreach ($ids as $id) {
+                $relations[] = [$tagId, $id];
+            }
+        }
+
+        foreach (array_chunk($relations, self::RELATIONS_PER_SCRIPT) as $chunk) {
+            $this->executeScript(self::REMOVE_RELATIONS_SCRIPT, array_merge([$keyPrefix], ...$chunk));
+        }
+
+        return true;
+    }
+
+    /**
+     * @param string[] $tagIds
+     */
+    private function pruneTags(
+        string $keyPrefix,
+        array $tagIds
+    ): void {
+        $unfinished = [];
+        foreach ($tagIds as $tagId) {
+            array_push($unfinished, $tagId, '0');
+        }
+
+        while (!empty($unfinished)) {
+            $unfinished = $this->executeScript(
+                self::PRUNE_SCRIPT,
+                array_merge([$keyPrefix, self::SCAN_COUNT], $unfinished)
+            );
+        }
+    }
+
+    /**
+     * Keys are passed as arguments, with key prefix (if any) already applied, as clients only prefix declared keys.
+     *
+     * @param array<string|int> $arguments
+     *
+     * @return mixed
+     *
+     * @throws RedisException
+     */
+    private function executeScript(
+        string $script,
+        array $arguments
+    ) {
+        if ($this->redis instanceof PredisClientInterface) {
+            $result = $this->redis->eval($script, 0, ...$arguments);
+            if ($result instanceof PredisErrorInterface) {
+                throw new RedisException($result->getMessage());
+            }
+
+            return $result;
+        }
+
+        $this->redis->clearLastError();
+        $result = $this->redis->eval($script, $arguments, 0);
+        if ($result === false) {
+            throw new RedisException($this->redis->getLastError() ?? 'Failed to execute script');
+        }
+
+        return $result;
+    }
+
+    private function getKeyPrefix(): string
+    {
+        if ($this->redis instanceof PredisClientInterface) {
+            $prefix = $this->redis->getOptions()->prefix;
+
+            return $prefix ? $prefix->getPrefix() : '';
+        }
+
+        return (string)$this->redis->getOption(\Redis::OPT_PREFIX);
+    }
+
+    private function isSharded(): bool
+    {
+        if ($this->redis instanceof PredisClientInterface) {
+            $connection = $this->redis->getConnection();
+
+            return $connection instanceof Predis1ClusterInterface || $connection instanceof Predis2ClusterInterface;
+        }
+
+        return $this->redis instanceof \RedisArray
+            || $this->redis instanceof \RedisCluster
+            || $this->redis instanceof RedisClusterProxy;
+    }
+}

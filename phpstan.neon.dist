@@ -24,6 +24,11 @@ parameters:
             identifier: arguments.count
             count: 1
             path: src/lib/Persistence/Doctrine/SiteAccessAwareEntityManager.php
+        -
+            # Predis is an optional Redis client, not installed for development
+            message: '#Predis\\#'
+            identifier: class.notFound
+            path: src/lib/Persistence/Cache/Adapter/RedisTagAwareAdapter.php
     paths:
         - src
         - tests

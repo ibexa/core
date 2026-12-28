@@ -1,0 +1,317 @@
+<?php
+
+/**
+ * @copyright Copyright (C) Ibexa AS. All rights reserved.
+ * @license For full copyright and license information view LICENSE file distributed with this source code.
+ */
+declare(strict_types=1);
+
+namespace Ibexa\Tests\Integration\Core\Persistence;
+
+use Ibexa\Core\Persistence\Cache\Adapter\RedisTagAwareAdapter;
+use Ibexa\Core\Persistence\Cache\Adapter\TransactionalInMemoryCacheAdapter;
+use PHPUnit\Framework\TestCase;
+use Redis;
+use RedisArray;
+use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
+use Symfony\Component\Cache\Marshaller\DefaultMarshaller;
+use Symfony\Component\Cache\Marshaller\DeflateMarshaller;
+use Symfony\Component\Cache\Marshaller\MarshallerInterface;
+use Symfony\Component\Cache\Traits\RedisProxy;
+
+/**
+ * Requires Redis, enabled the same way as for the other integration tests: CUSTOM_CACHE_POOL=singleredis.
+ *
+ * @covers \Ibexa\Core\Persistence\Cache\Adapter\RedisTagAwareAdapter
+ */
+final class RedisTagAwareAdapterTest extends TestCase
+{
+    private const KEY = 'ibx-c-1-ger-DE';
+    private const CONTENT_TAG = 'c-1';
+    private const CONTENT_TYPE_TAG = 'cft-44';
+
+    private string $namespace;
+
+    private Redis $redis;
+
+    protected function setUp(): void
+    {
+        if (getenv('CUSTOM_CACHE_POOL') !== 'singleredis') {
+            self::markTestSkipped('Requires Redis, set CUSTOM_CACHE_POOL=singleredis to run');
+        }
+
+        $this->namespace = uniqid('test', false);
+        $this->redis = $this->connect(new Redis());
+    }
+
+    protected function tearDown(): void
+    {
+        if (!isset($this->redis)) {
+            return;
+        }
+
+        $this->redis->setOption(Redis::OPT_PREFIX, '');
+        $keys = $this->redis->keys("*{$this->namespace}*");
+        if (!empty($keys)) {
+            $this->redis->del($keys);
+        }
+    }
+
+    public function testItemCachedByAnotherProcessDuringCommitIsInvalidatedByTag(): void
+    {
+        $otherProcess = $this->createAdapter($this->redis);
+        $this->save($otherProcess, self::KEY, 'version 1');
+
+        $redis = $this->createRedisCallingBackAfterFirstPipeline(function () use ($otherProcess): void {
+            $this->save($otherProcess, self::KEY, 'version 2');
+        });
+        $publisher = new TransactionalInMemoryCacheAdapter($this->createAdapter($redis), []);
+
+        $publisher->beginTransaction();
+        // Saving within transaction defers deletion of the item until commit
+        $this->save($publisher, self::KEY, 'version 2');
+        $publisher->commitTransaction();
+        self::assertSame('version 2', $otherProcess->getItem(self::KEY)->get());
+
+        $publisher->invalidateTags([self::CONTENT_TAG]);
+
+        self::assertFalse($otherProcess->getItem(self::KEY)->isHit());
+    }
+
+    public function testItemSavedAgainAfterItsTagWasInvalidatedIsInvalidatedByTag(): void
+    {
+        $adapter = $this->createAdapter($this->redis);
+        $otherProcess = $this->createAdapter($this->redis);
+        $this->save($adapter, self::KEY, 'version 1');
+
+        $item = $adapter->getItem(self::KEY);
+        $otherProcess->invalidateTags([self::CONTENT_TAG]);
+        $adapter->save($item->tag([self::CONTENT_TAG, self::CONTENT_TYPE_TAG]));
+        self::assertTrue($otherProcess->getItem(self::KEY)->isHit());
+
+        $otherProcess->invalidateTags([self::CONTENT_TAG]);
+
+        self::assertFalse($otherProcess->getItem(self::KEY)->isHit());
+    }
+
+    /**
+     * @dataProvider provideKeyPrefixes
+     */
+    public function testDeleteItemRemovesItsTagReferences(string $keyPrefix): void
+    {
+        $this->redis->setOption(Redis::OPT_PREFIX, $keyPrefix);
+        $adapter = $this->createAdapter($this->redis);
+        $this->save($adapter, self::KEY, 'version 1');
+        $this->save($adapter, 'ibx-c-2-0', 'other content', ['c-2', self::CONTENT_TYPE_TAG]);
+
+        $adapter->deleteItem(self::KEY);
+
+        self::assertSame([], $this->getReferences(self::CONTENT_TAG));
+        self::assertSame(["{$this->namespace}:ibx-c-2-0"], $this->getReferences(self::CONTENT_TYPE_TAG));
+    }
+
+    /**
+     * @dataProvider provideKeyPrefixes
+     */
+    public function testPruneRemovesOnlyReferencesToMissingItems(string $keyPrefix): void
+    {
+        $this->redis->setOption(Redis::OPT_PREFIX, $keyPrefix);
+        $adapter = $this->createAdapter($this->redis);
+        $this->save($adapter, 'ibx-c-2-0', 'other content', ['c-2', self::CONTENT_TYPE_TAG]);
+        $this->save($adapter, self::KEY, 'evicted', [self::CONTENT_TAG, self::CONTENT_TYPE_TAG]);
+        $this->redis->del("{$this->namespace}:" . self::KEY);
+        // More references than checked by a single script call
+        $missing = array_map(fn (int $i): string => "{$this->namespace}:missing-$i", range(1, 5000));
+        $this->redis->sAdd($this->getTagId(self::CONTENT_TYPE_TAG), ...$missing);
+
+        $otherNamespaceTagId = "other-{$this->namespace}:\0tags\0" . self::CONTENT_TYPE_TAG;
+        $this->redis->sAdd($otherNamespaceTagId, 'missing');
+
+        self::assertTrue($adapter->prune());
+
+        self::assertSame(["{$this->namespace}:ibx-c-2-0"], $this->getReferences(self::CONTENT_TYPE_TAG));
+        self::assertSame(["{$this->namespace}:ibx-c-2-0"], $this->getReferences('c-2'));
+        self::assertSame(0, $this->redis->exists($this->getTagId(self::CONTENT_TAG)));
+        self::assertSame(['missing'], $this->redis->sMembers($otherNamespaceTagId));
+        self::assertTrue($adapter->getItem('ibx-c-2-0')->isHit());
+    }
+
+    /**
+     * @dataProvider provideMarshallers
+     */
+    public function testInvalidateTagsRemovesReferencesFromOtherTagsOfInvalidatedItems(
+        string $keyPrefix,
+        ?MarshallerInterface $marshaller
+    ): void {
+        $this->redis->setOption(Redis::OPT_PREFIX, $keyPrefix);
+        $adapter = new RedisTagAwareAdapter($this->redis, $this->namespace, 0, $marshaller);
+        $this->save($adapter, self::KEY, 'trashed', [self::CONTENT_TAG, 'l-1', self::CONTENT_TYPE_TAG]);
+        $this->save($adapter, 'ibx-c-2-0', 'other content', ['c-2', self::CONTENT_TYPE_TAG]);
+
+        self::assertTrue($adapter->invalidateTags([self::CONTENT_TAG]));
+
+        self::assertFalse($adapter->getItem(self::KEY)->isHit());
+        self::assertTrue($adapter->getItem('ibx-c-2-0')->isHit());
+        self::assertSame([], $this->getReferences(self::CONTENT_TAG));
+        self::assertSame([], $this->getReferences('l-1'));
+        self::assertSame(["{$this->namespace}:ibx-c-2-0"], $this->getReferences(self::CONTENT_TYPE_TAG));
+    }
+
+    /**
+     * @dataProvider provideMarshallers
+     */
+    public function testPruneRemovesReferencesToItemsWhichLostTheTag(
+        string $keyPrefix,
+        ?MarshallerInterface $marshaller
+    ): void {
+        $this->redis->setOption(Redis::OPT_PREFIX, $keyPrefix);
+        $adapter = new RedisTagAwareAdapter($this->redis, $this->namespace, 0, $marshaller);
+        $this->save($adapter, self::KEY, 'version 1', [self::CONTENT_TAG, 'c-1-v-1']);
+        // Evicted, and cached again after another version was published
+        $this->redis->del("{$this->namespace}:" . self::KEY);
+        $this->save($adapter, self::KEY, 'version 10', [self::CONTENT_TAG, 'c-1-v-10']);
+
+        self::assertTrue($adapter->prune());
+
+        self::assertSame([], $this->getReferences('c-1-v-1'));
+        self::assertSame(["{$this->namespace}:" . self::KEY], $this->getReferences('c-1-v-10'));
+        self::assertSame(["{$this->namespace}:" . self::KEY], $this->getReferences(self::CONTENT_TAG));
+    }
+
+    public function testPruneKeepsReferencesToItemsWithUnrecognizedTags(): void
+    {
+        $marshaller = new DeflateMarshaller(new DefaultMarshaller());
+        $adapter = new RedisTagAwareAdapter($this->redis, $this->namespace, 0, $marshaller);
+        $this->save($adapter, self::KEY, 'compressed');
+
+        self::assertTrue($adapter->prune());
+
+        self::assertSame(["{$this->namespace}:" . self::KEY], $this->getReferences(self::CONTENT_TAG));
+    }
+
+    public function testPruneIsNotSupportedOnShardedSetup(): void
+    {
+        $host = sprintf('%s:%d', $this->getHost(), $this->getPort());
+        $adapter = $this->createAdapter(new RedisArray([$host]));
+        $this->redis->sAdd($this->getTagId(self::CONTENT_TAG), 'item-on-another-shard');
+
+        self::assertFalse($adapter->prune());
+
+        self::assertSame(['item-on-another-shard'], $this->getReferences(self::CONTENT_TAG));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideKeyPrefixes(): iterable
+    {
+        yield 'without key prefix' => [''];
+        yield 'with key prefix' => ['prefix:'];
+    }
+
+    /**
+     * @return iterable<string, array{string, MarshallerInterface|null}>
+     */
+    public static function provideMarshallers(): iterable
+    {
+        yield 'default marshaller' => ['', null];
+        yield 'default marshaller with key prefix' => ['prefix:', null];
+        yield 'PHP serialization' => ['', new DefaultMarshaller(false)];
+        if (extension_loaded('igbinary')) {
+            yield 'igbinary serialization' => ['', new DefaultMarshaller(true)];
+        }
+    }
+
+    /**
+     * @param Redis|RedisArray|RedisProxy $redis
+     */
+    private function createAdapter($redis): RedisTagAwareAdapter
+    {
+        return new RedisTagAwareAdapter($redis, $this->namespace);
+    }
+
+    /**
+     * @param string[] $tags
+     */
+    private function save(
+        TagAwareAdapterInterface $adapter,
+        string $key,
+        string $value,
+        array $tags = [self::CONTENT_TAG, self::CONTENT_TYPE_TAG]
+    ): void {
+        // Item is requested as missing on purpose, as it is by a process which did not find it in cache
+        $item = (new RedisTagAwareAdapter($this->redis, "missing-{$this->namespace}"))->getItem($key);
+        $adapter->save($item->set($value)->tag($tags));
+    }
+
+    /**
+     * Deleting items takes two steps: a pipeline deleting items, and removal of tag references. This allows to act between.
+     */
+    private function createRedisCallingBackAfterFirstPipeline(\Closure $callback): RedisProxy
+    {
+        $initializer = static fn (): bool => true;
+
+        return new class($this->connect(new Redis()), $initializer, $callback) extends RedisProxy {
+            private ?\Closure $callback;
+
+            public function __construct(
+                Redis $redis,
+                \Closure $initializer,
+                \Closure $callback
+            ) {
+                parent::__construct($redis, $initializer);
+
+                $this->callback = $callback;
+            }
+
+            /**
+             * @param mixed[] $args
+             *
+             * @return mixed
+             */
+            public function __call(
+                string $method,
+                array $args
+            ) {
+                $result = parent::__call($method, $args);
+                if ($method === 'exec' && $this->callback !== null) {
+                    $callback = $this->callback;
+                    $this->callback = null;
+                    $callback();
+                }
+
+                return $result;
+            }
+        };
+    }
+
+    private function connect(Redis $redis): Redis
+    {
+        $redis->connect($this->getHost(), $this->getPort(), 2.5);
+
+        return $redis;
+    }
+
+    private function getHost(): string
+    {
+        return getenv('CACHE_HOST') ?: '127.0.0.1';
+    }
+
+    private function getPort(): int
+    {
+        return (int)(getenv('CACHE_PORT') ?: 6379);
+    }
+
+    private function getTagId(string $tag): string
+    {
+        return "{$this->namespace}:\0tags\0{$tag}";
+    }
+
+    /**
+     * @return string[]
+     */
+    private function getReferences(string $tag): array
+    {
+        return $this->redis->sMembers($this->getTagId($tag));
+    }
+}
