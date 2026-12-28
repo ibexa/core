@@ -174,11 +174,9 @@ final class PreviewControllerScopeRestoreTest extends IbexaKernelTestCase
         self::assertNotNull($current);
         self::assertSame($siteAccessName, $current->name);
 
-        $configResolver = self::getContainer()->get('ibexa.config.resolver');
-        self::assertInstanceOf(ConfigResolverInterface::class, $configResolver);
         self::assertSame(
             ConfigResolverResetTestKernel::LANGUAGES[$siteAccessName],
-            $configResolver->getParameter('languages')
+            self::getServiceByClassName(ConfigResolverInterface::class, 'ibexa.config.resolver')->getParameter('languages')
         );
 
         self::assertFalse(self::getServiceByClassName(ContentPreviewHelper::class)->isPreviewActive());

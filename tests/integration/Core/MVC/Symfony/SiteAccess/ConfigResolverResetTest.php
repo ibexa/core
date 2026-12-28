@@ -87,8 +87,7 @@ final class ConfigResolverResetTest extends IbexaKernelTestCase
      */
     private static function assertConfigOf(string $siteAccessName): void
     {
-        $configResolver = self::getContainer()->get('ibexa.config.resolver');
-        self::assertInstanceOf(ConfigResolverInterface::class, $configResolver);
+        $configResolver = self::getServiceByClassName(ConfigResolverInterface::class, 'ibexa.config.resolver');
 
         self::assertSame(
             ConfigResolverResetTestKernel::LANGUAGES[$siteAccessName],
@@ -102,16 +101,11 @@ final class ConfigResolverResetTest extends IbexaKernelTestCase
 
     private function resetServices(): void
     {
-        $servicesResetter = self::getContainer()->get('services_resetter');
-        self::assertInstanceOf(ResetInterface::class, $servicesResetter);
-        $servicesResetter->reset();
+        self::getServiceByClassName(ResetInterface::class, 'services_resetter')->reset();
     }
 
     private function getEventDispatcher(): EventDispatcherInterface
     {
-        $eventDispatcher = self::getContainer()->get('event_dispatcher');
-        self::assertInstanceOf(EventDispatcherInterface::class, $eventDispatcher);
-
-        return $eventDispatcher;
+        return self::getServiceByClassName(EventDispatcherInterface::class, 'event_dispatcher');
     }
 }
