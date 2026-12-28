@@ -30,7 +30,7 @@ use Symfony\Component\Config\Definition\Builder\NodeBuilder;
  *              rest: true
  *              graphql: true
  *              excluded_paths: ['^/health']
- *              graphql_path_pattern: '^/graphql'
+ *              graphql_path_pattern: '^/graphql(/|$)'
  * ```
  *
  * Defaults are defined in default_settings.yml.
