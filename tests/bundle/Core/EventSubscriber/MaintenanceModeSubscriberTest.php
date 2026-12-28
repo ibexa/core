@@ -11,6 +11,7 @@ namespace Ibexa\Tests\Bundle\Core\EventSubscriber;
 use DateTimeImmutable;
 use Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber;
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
+use Ibexa\Core\IO\IOConfigProvider;
 use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\ClockInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
@@ -44,8 +45,11 @@ final class MaintenanceModeSubscriberTest extends TestCase
 
     private BypassTokenManager $tokenManager;
 
+    private bool $debug;
+
     protected function setUp(): void
     {
+        $this->debug = true;
         $this->tokenManager = new BypassTokenManager('app-secret');
         $this->flag = new MaintenanceModeFlag([], null, null, $this->tokenManager->hashToken(self::TOKEN));
         $this->config = [
@@ -214,11 +218,56 @@ final class MaintenanceModeSubscriberTest extends TestCase
         yield 'user context hash behind siteaccess prefix' => ['/site/_fos_user_context_hash', ['semanticPathinfo' => '/_fos_user_context_hash']];
         yield 'invalidate token' => ['/_ibexa_http_invalidatetoken'];
         yield 'invalidate token behind siteaccess prefix' => ['/site/_ibexa_http_invalidatetoken', ['semanticPathinfo' => '/_ibexa_http_invalidatetoken']];
+        yield 'repository binary file' => ['/var/site/storage/images/1/logo.png'];
         yield 'allowed ip' => ['/products', [], ['REMOTE_ADDR' => '203.0.113.7'], [], [], ['maintenance_mode.allowed_ips' => ['203.0.113.0/24']]];
         yield 'bypass header' => ['/products', [], [], [BypassTokenManager::HEADER_NAME => self::TOKEN]];
         yield 'rest not blocked' => ['/api', ['is_rest_request' => true], [], [], [], ['maintenance_mode.block_rest' => false]];
         yield 'rest by path not blocked' => ['/api/ibexa/v3/products', [], [], [], [], ['maintenance_mode.block_rest' => false]];
         yield 'graphql not blocked' => ['/graphql', [], [], [], [], ['maintenance_mode.block_graphql' => false]];
+    }
+
+    /**
+     * @dataProvider provideDebugPaths
+     */
+    public function testProfilerIsInMaintenanceOutsideDebug(string $uri): void
+    {
+        $this->debug = false;
+
+        self::assertNotNull($this->handle($this->createRequest($uri))->getResponse());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public function provideDebugPaths(): iterable
+    {
+        yield 'profiler' => ['/_profiler/abc'];
+        yield 'web debug toolbar' => ['/_wdt/abc'];
+    }
+
+    /**
+     * @dataProvider provideFragmentRequests
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public function testFragmentGetsAnEmptyUncachedResponse(
+        string $uri,
+        array $attributes
+    ): void {
+        $response = $this->respond($this->createRequest($uri, $attributes));
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('', $response->getContent());
+        self::assertStringContainsString('no-store', (string)$response->headers->get('Cache-Control'));
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>}>
+     */
+    public function provideFragmentRequests(): iterable
+    {
+        yield 'fragment' => ['/_fragment', []];
+        yield 'fragment behind siteaccess prefix' => ['/site/_fragment', ['semanticPathinfo' => '/_fragment']];
     }
 
     public function testLeavesRequestWithValidBypassCookieAlone(): void
@@ -470,6 +519,9 @@ final class MaintenanceModeSubscriberTest extends TestCase
         $clock = $this->createStub(ClockInterface::class);
         $clock->method('now')->willReturn(new DateTimeImmutable(self::NOW));
 
+        $ioConfigProvider = $this->createStub(IOConfigProvider::class);
+        $ioConfigProvider->method('getUrlPrefix')->willReturn('var/site/storage');
+
         $webRenderer = $this->createStub(ResponseRendererInterface::class);
         $webRenderer->method('render')->willReturnCallback(
             static function (
@@ -495,7 +547,10 @@ final class MaintenanceModeSubscriberTest extends TestCase
                 RequestTypeResolver::TYPE_WEB => $webRenderer,
                 RequestTypeResolver::TYPE_REST => new RestResponseRenderer(),
                 RequestTypeResolver::TYPE_GRAPHQL => new GraphQlResponseRenderer(),
-            ]
+            ],
+            $ioConfigProvider,
+            '/_fragment',
+            $this->debug
         );
     }
 }

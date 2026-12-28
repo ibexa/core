@@ -59,6 +59,7 @@ final class RequestTypeResolverTest extends TestCase
         yield 'page whose path only starts with graphql' => ['/graphql-guide', [], $rest, $graphQl, RequestTypeResolver::TYPE_WEB];
         yield 'graphql by path without siteaccess prefix' => ['/site/graphql', ['semanticPathinfo' => '/graphql'], $rest, $graphQl, RequestTypeResolver::TYPE_GRAPHQL];
         yield 'custom graphql pattern' => ['/gql/v1', [], $rest, '^/gql', RequestTypeResolver::TYPE_GRAPHQL];
+        yield 'end anchor does not match before a decoded trailing newline' => ['/site/graphql%0A', ['semanticPathinfo' => "/graphql\n"], $rest, '^/graphql$', RequestTypeResolver::TYPE_WEB];
         yield 'empty pattern disables graphql' => ['/graphql', [], $rest, '', RequestTypeResolver::TYPE_WEB];
         yield 'rest wins over graphql' => ['/graphql', ['is_rest_request' => true], $rest, $graphQl, RequestTypeResolver::TYPE_REST];
     }
