@@ -85,5 +85,3 @@ services:
     Ibexa\Bundle\Core\Command\MaintenanceModeCommand:
         arguments:
             $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
-        tags:
-            - { name: console.command }
