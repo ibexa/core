@@ -4,7 +4,7 @@ parameters:
 
 services:
     _defaults:
-        autowire: false
+        autowire: true
         autoconfigure: true
         public: false
 
@@ -13,10 +13,7 @@ services:
     Ibexa\Core\MaintenanceMode\ClockInterface:
         alias: Ibexa\Core\MaintenanceMode\SystemClock
 
-    Ibexa\Core\MaintenanceMode\TargetResolver:
-        arguments:
-            $siteAccessNames: '%ibexa.site_access.list%'
-            $siteAccessesByGroup: '%ibexa.site_access.groups%'
+    Ibexa\Core\MaintenanceMode\TargetResolver: ~
 
     Ibexa\Core\MaintenanceMode\BypassTokenManager:
         arguments:
@@ -30,8 +27,6 @@ services:
 
     Ibexa\Core\MaintenanceMode\Storage\SettingStorage:
         arguments:
-            $settingService: '@Ibexa\Contracts\Core\Repository\SettingService'
-            $repository: '@ibexa.api.repository'
             $cache: '@ibexa.cache_pool'
 
     Ibexa\Core\MaintenanceMode\Storage\ChainStorage:
@@ -39,25 +34,18 @@ services:
             $storages:
                 - '@Ibexa\Core\MaintenanceMode\Storage\LockFileStorage'
                 - '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
-            $logger: '@logger'
 
+    # All three storages implement the same interface, so they are named here.
     Ibexa\Core\MaintenanceMode\MaintenanceModeService:
         arguments:
             $readStorage: '@Ibexa\Core\MaintenanceMode\Storage\ChainStorage'
             $fileStorage: '@Ibexa\Core\MaintenanceMode\Storage\LockFileStorage'
             $settingStorage: '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
-            $targetResolver: '@Ibexa\Core\MaintenanceMode\TargetResolver'
-            $bypassTokenManager: '@Ibexa\Core\MaintenanceMode\BypassTokenManager'
-            $clock: '@Ibexa\Core\MaintenanceMode\ClockInterface'
-            $eventDispatcher: '@event_dispatcher'
 
     Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface:
         alias: Ibexa\Core\MaintenanceMode\MaintenanceModeService
 
-    Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer:
-        arguments:
-            $twig: '@twig'
-            $logger: '@logger'
+    Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer: ~
 
     Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer: ~
 
@@ -72,11 +60,6 @@ services:
 
     Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber:
         arguments:
-            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
-            $configResolver: '@ibexa.config.resolver'
-            $requestTypeResolver: '@Ibexa\Core\MaintenanceMode\RequestTypeResolver'
-            $bypassTokenManager: '@Ibexa\Core\MaintenanceMode\BypassTokenManager'
-            $clock: '@Ibexa\Core\MaintenanceMode\ClockInterface'
             $renderers:
                 web: '@Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer'
                 rest: '@Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer'
