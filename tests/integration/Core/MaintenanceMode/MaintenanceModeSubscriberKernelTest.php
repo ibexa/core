@@ -145,13 +145,27 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         self::assertStringNotContainsString('Expected back by', (string)$response->getContent());
     }
 
-    public function testValidBypassHeaderLetsTheRequestThrough(): void
-    {
+    /**
+     * @dataProvider provideBypassHeaders
+     */
+    public function testBypassHeaderLetsOnlyTheValidTokenThrough(
+        string $token,
+        bool $expectLetThrough
+    ): void {
         $this->writeLockFile(['targets' => '*', 'secret_hash' => $this->hashToken()]);
         $request = $this->createRequest('/products');
-        $request->headers->set(BypassTokenManager::HEADER_NAME, self::TOKEN);
+        $request->headers->set(BypassTokenManager::HEADER_NAME, $token);
 
-        self::assertNull($this->handle($request));
+        self::assertSame($expectLetThrough, $this->handle($request) === null);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public function provideBypassHeaders(): iterable
+    {
+        yield 'valid token' => [self::TOKEN, true];
+        yield 'invalid token' => ['guess', false];
     }
 
     public function testBypassedResponseIsNotStoredBySharedCaches(): void
@@ -166,51 +180,41 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
     }
 
-    public function testInvalidBypassHeaderDoesNotLetTheRequestThrough(): void
-    {
-        $this->writeLockFile(['targets' => '*', 'secret_hash' => $this->hashToken()]);
-        $request = $this->createRequest('/products');
-        $request->headers->set(BypassTokenManager::HEADER_NAME, 'guess');
-
-        self::assertNotNull($this->handle($request));
-    }
-
-    public function testValidBypassCookieLetsTheRequestThrough(): void
-    {
+    /**
+     * @dataProvider provideRequestsLetThrough
+     *
+     * @param array<string, mixed>|string $lockFile JSON contents, or raw contents when a string
+     */
+    public function testRequestIsLetThrough(
+        $lockFile,
+        string $uri,
+        bool $withBypassCookie
+    ): void {
         $hash = $this->hashToken();
-        $this->writeLockFile(['targets' => '*', 'secret_hash' => $hash]);
-        $request = $this->createRequest('/products');
-        $request->cookies->set(BypassTokenManager::COOKIE_NAME, $this->getTokenManager()->createCookieValue($hash));
+        if (is_string($lockFile)) {
+            file_put_contents($this->lockFile, $lockFile);
+        } else {
+            $this->writeLockFile($lockFile + ['secret_hash' => $hash]);
+        }
+
+        $request = $this->createRequest($uri);
+        if ($withBypassCookie) {
+            $request->cookies->set(BypassTokenManager::COOKIE_NAME, $this->getTokenManager()->createCookieValue($hash));
+        }
 
         self::assertNull($this->handle($request));
     }
 
-    public function testExcludedPathIsNeverInMaintenance(): void
+    /**
+     * @return iterable<string, array{array<string, mixed>|string, string, bool}>
+     */
+    public function provideRequestsLetThrough(): iterable
     {
-        $this->writeLockFile(['targets' => '*']);
-
-        self::assertNull($this->handle($this->createRequest('/_maintenance/' . self::TOKEN)));
-    }
-
-    public function testExpiredMaintenanceDoesNotAnswer(): void
-    {
-        $this->writeLockFile(['targets' => '*', 'until' => (new DateTimeImmutable('-1 hour'))->format(DATE_ATOM)]);
-
-        self::assertNull($this->handle($this->createRequest('/products')));
-    }
-
-    public function testOtherSiteAccessIsNotAffected(): void
-    {
-        $this->writeLockFile(['targets' => ['admin']]);
-
-        self::assertNull($this->handle($this->createRequest('/products')));
-    }
-
-    public function testBrokenStorageFailsOpen(): void
-    {
-        file_put_contents($this->lockFile, '{not json');
-
-        self::assertNull($this->handle($this->createRequest('/products')));
+        yield 'valid bypass cookie' => [['targets' => '*'], '/products', true];
+        yield 'excluded path' => [['targets' => '*'], '/_maintenance/' . self::TOKEN, false];
+        yield 'expired maintenance' => [['targets' => '*', 'until' => (new DateTimeImmutable('-1 hour'))->format(DATE_ATOM)], '/products', false];
+        yield 'other siteaccess' => [['targets' => ['admin']], '/products', false];
+        yield 'broken storage fails open' => ['{not json', '/products', false];
     }
 
     /**
