@@ -109,6 +109,10 @@ final class AnonymousUserAccessListener extends AbstractListener
             ? ($this->firewallLoginPaths[$firewallConfig->getName()] ?? null)
             : null;
 
-        return $loginPath !== null && !str_ends_with($pathInfo, $loginPath);
+        $isFragmentRequest = $request->attributes->has('_check_controller_is_allowed');
+
+        return $loginPath !== null
+            && !str_ends_with($pathInfo, $loginPath)
+            && !$isFragmentRequest;
     }
 }

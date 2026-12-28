@@ -16,7 +16,9 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Bundle\SecurityBundle\Security\FirewallConfig;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\UriSigner;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\EventListener\FragmentListener;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Security\Core\Authentication\Token\AbstractToken;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
@@ -144,6 +146,27 @@ final class AnonymousUserAccessListenerTest extends TestCase
             $request,
             HttpKernelInterface::SUB_REQUEST
         );
+
+        $this->permissionResolver
+            ->expects(self::never())
+            ->method('canUser');
+
+        $this->listener->authenticate($event);
+    }
+
+    public function testAuthenticateSkipsLoginCheckForSignedFragment(): void
+    {
+        $uriSigner = new UriSigner('secret');
+        $request = Request::create($uriSigner->sign('http://localhost/_fragment?_path=foo%3Dbar'));
+        $request->attributes->set('siteaccess', new SiteAccess('restricted', 'default'));
+        $event = new RequestEvent(
+            self::createStub(HttpKernelInterface::class),
+            $request,
+            HttpKernelInterface::MAIN_REQUEST
+        );
+
+        $fragmentListener = new FragmentListener($uriSigner);
+        $fragmentListener->onKernelRequest($event);
 
         $this->permissionResolver
             ->expects(self::never())
