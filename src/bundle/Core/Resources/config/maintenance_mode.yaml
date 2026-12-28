@@ -5,7 +5,7 @@ parameters:
 services:
     _defaults:
         autowire: false
-        autoconfigure: false
+        autoconfigure: true
         public: false
 
     Ibexa\Core\MaintenanceMode\SystemClock: ~
