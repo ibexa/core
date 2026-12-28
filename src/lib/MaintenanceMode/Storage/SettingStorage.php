@@ -26,7 +26,7 @@ final class SettingStorage implements StorageInterface
     public const GROUP = 'maintenance_mode';
     public const IDENTIFIER = 'state';
 
-    private const ABSENT_CACHE_KEY = 'ibx-maintenance-mode-absent';
+    private const ABSENT_CACHE_KEY = 'ibx-mm-a';
 
     private const ABSENT_CACHE_TTL = 60;
 

@@ -30,7 +30,7 @@ use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
  */
 final class SettingStorageTest extends TestCase
 {
-    private const ABSENT_KEY = 'ibx-maintenance-mode-absent';
+    private const ABSENT_KEY = 'ibx-mm-a';
 
     /** @var SettingService&Stub */
     private SettingService $settingService;
