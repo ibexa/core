@@ -49,10 +49,6 @@ services:
 
     Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber:
         arguments:
-            $maintenanceModeService: '@Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface'
-            $configResolver: '@ibexa.config.resolver'
-            $requestTypeResolver: '@Ibexa\Core\MaintenanceMode\RequestTypeResolver'
-            $clock: '@Ibexa\Core\MaintenanceMode\ClockInterface'
             $renderers:
                 web: '@Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer'
                 rest: '@Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer'
