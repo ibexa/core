@@ -5,7 +5,7 @@ parameters:
 services:
     _defaults:
         autowire: false
-        autoconfigure: false
+        autoconfigure: true
         public: false
 
     Ibexa\Core\MaintenanceMode\SystemClock: ~
@@ -81,8 +81,6 @@ services:
                 web: '@Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer'
                 rest: '@Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer'
                 graphql: '@Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer'
-        tags:
-            - kernel.event_subscriber
 
     Ibexa\Bundle\Core\Command\MaintenanceModeCommand:
         arguments:
