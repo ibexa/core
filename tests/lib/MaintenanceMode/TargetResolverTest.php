@@ -19,14 +19,13 @@ use PHPUnit\Framework\TestCase;
  */
 final class TargetResolverTest extends TestCase
 {
+    use TargetResolverFactoryTrait;
+
     private TargetResolver $resolver;
 
     protected function setUp(): void
     {
-        $this->resolver = new TargetResolver(
-            ['site', 'site_fr', 'admin'],
-            ['site_group' => ['site', 'site_fr'], 'admin_group' => ['admin']]
-        );
+        $this->resolver = $this->createTargetResolver();
     }
 
     public function testValidateAcceptsSiteAccessesAndGroups(): void

@@ -18,7 +18,6 @@ use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeStatus;
 use Ibexa\Core\MaintenanceMode\Storage\ReadableStorageInterface;
 use Ibexa\Core\MaintenanceMode\Storage\StorageInterface;
-use Ibexa\Core\MaintenanceMode\TargetResolver;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -29,9 +28,11 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
  */
 final class MaintenanceModeServiceTest extends TestCase
 {
+    use TargetResolverFactoryTrait;
+
     private const NOW = '2026-12-20 12:00:00';
 
-    /** @var object[] */
+    /** @var array<MaintenanceModeEnabledEvent|MaintenanceModeDisabledEvent> */
     private array $dispatchedEvents = [];
 
     private StorageInterface $fileStorage;
@@ -102,39 +103,54 @@ final class MaintenanceModeServiceTest extends TestCase
         yield 'expired' => [new MaintenanceModeFlag([], null, new DateTimeImmutable('2026-12-19')), 'site', false];
     }
 
-    public function testEnableWritesToTheSettingAndDispatchesTheEvent(): void
+    /**
+     * @dataProvider provideValidEnableOptions
+     */
+    public function testEnableWritesTheFlagAndDispatchesTheEvent(MaintenanceModeOptions $options): void
     {
         $written = null;
-        $this->settingStorage = $this->createMock(StorageInterface::class);
-        $this->settingStorage->expects(self::once())->method('write')->willReturnCallback(
+        $writtenStorage = $this->createMock(StorageInterface::class);
+        $writtenStorage->expects(self::once())->method('write')->willReturnCallback(
             static function (MaintenanceModeFlag $flag) use (&$written): void {
                 $written = $flag;
             }
         );
+        $untouchedStorage = $this->createMock(StorageInterface::class);
+        $untouchedStorage->expects(self::never())->method('write');
 
-        $until = new DateTimeImmutable('2026-12-20 14:00:00');
-        $this->createService()->enable(new MaintenanceModeOptions(['admin'], null, $until, false, true));
+        $this->fileStorage = $options->useLockFile() ? $writtenStorage : $untouchedStorage;
+        $this->settingStorage = $options->useLockFile() ? $untouchedStorage : $writtenStorage;
+
+        $this->createService()->enable($options);
 
         self::assertNotNull($written);
-        self::assertSame(['admin'], $written->getTargets());
-        self::assertEquals($until, $written->getUntil());
-        self::assertSame(MaintenanceModeFlag::SOURCE_SETTING, $written->getSource());
+        self::assertSame($options->getTargets(), $written->getTargets());
+        self::assertEquals($options->getFrom(), $written->getFrom());
+        self::assertEquals($options->getUntil(), $written->getUntil());
+        self::assertSame(
+            $options->useLockFile() ? MaintenanceModeFlag::SOURCE_FILE : MaintenanceModeFlag::SOURCE_SETTING,
+            $written->getSource()
+        );
 
         self::assertCount(1, $this->dispatchedEvents);
         $event = $this->dispatchedEvents[0];
         self::assertInstanceOf(MaintenanceModeEnabledEvent::class, $event);
-        self::assertSame(['admin'], $event->getTargets());
-        self::assertTrue($event->shouldPurge());
+        self::assertSame($options->getTargets(), $event->getTargets());
+        self::assertSame($options->shouldPurge(), $event->shouldPurge());
     }
 
-    public function testEnableWithFileOptionWritesTheLockFile(): void
+    /**
+     * @return iterable<string, array{MaintenanceModeOptions}>
+     */
+    public function provideValidEnableOptions(): iterable
     {
-        $this->fileStorage = $this->createMock(StorageInterface::class);
-        $this->fileStorage->expects(self::once())->method('write');
-        $this->settingStorage = $this->createMock(StorageInterface::class);
-        $this->settingStorage->expects(self::never())->method('write');
-
-        $this->createService()->enable(new MaintenanceModeOptions([], null, null, true));
+        yield 'setting with target, end and purge' => [
+            new MaintenanceModeOptions(['admin'], null, new DateTimeImmutable('2026-12-20 14:00:00'), false, true),
+        ];
+        yield 'lock file' => [new MaintenanceModeOptions([], null, null, true)];
+        yield 'purge with a start in the past' => [
+            new MaintenanceModeOptions([], new DateTimeImmutable('2026-12-19'), null, false, true),
+        ];
     }
 
     /**
@@ -170,80 +186,53 @@ final class MaintenanceModeServiceTest extends TestCase
         ];
     }
 
-    public function testEnablePurgeWithPastFromIsAllowed(): void
-    {
-        $this->createService()->enable(
-            new MaintenanceModeOptions([], new DateTimeImmutable('2026-12-19'), null, false, true)
-        );
-
-        self::assertCount(1, $this->dispatchedEvents);
-    }
-
-    public function testDisableWithoutTargetsDeletesTheStoredFlag(): void
-    {
-        $this->settingStorage = $this->createMock(StorageInterface::class);
-        $this->settingStorage->method('read')->willReturn(new MaintenanceModeFlag(['site']));
-        $this->settingStorage->expects(self::once())->method('delete');
-
-        $this->createService()->disable();
-
-        self::assertCount(1, $this->dispatchedEvents);
-        self::assertInstanceOf(MaintenanceModeDisabledEvent::class, $this->dispatchedEvents[0]);
-        self::assertSame([], $this->dispatchedEvents[0]->getTargets());
-    }
-
-    public function testDisableDoesNothingWhenNothingIsStored(): void
-    {
-        $this->settingStorage = $this->createMock(StorageInterface::class);
-        $this->settingStorage->method('read')->willReturn(null);
-        $this->settingStorage->expects(self::never())->method('delete');
-        $this->settingStorage->expects(self::never())->method('write');
-
-        $this->createService()->disable(['site']);
-
-        self::assertSame([], $this->dispatchedEvents);
-    }
-
     /**
-     * @dataProvider provideDisableTargets
+     * @dataProvider provideDisableCases
      *
-     * @param string[] $storedTargets
+     * @param string[]|null $storedTargets null when nothing is stored
      * @param string[] $disabled
-     * @param string[]|null $expectedRemaining null when the flag is deleted
+     * @param string[]|null $expectedRemaining targets written back, null when nothing is written
+     * @param string[]|null $expectedEventTargets null when no event is dispatched
      */
-    public function testDisableWithTargets(
-        array $storedTargets,
+    public function testDisable(
+        ?array $storedTargets,
         array $disabled,
-        ?array $expectedRemaining
+        bool $expectDelete,
+        ?array $expectedRemaining,
+        ?array $expectedEventTargets
     ): void {
         $written = null;
         $this->settingStorage = $this->createMock(StorageInterface::class);
-        $this->settingStorage->method('read')->willReturn(new MaintenanceModeFlag($storedTargets));
-        $this->settingStorage->expects($expectedRemaining === null ? self::once() : self::never())->method('delete');
-        $this->settingStorage->method('write')->willReturnCallback(
-            static function (MaintenanceModeFlag $flag) use (&$written): void {
-                $written = $flag;
-            }
+        $this->settingStorage->method('read')->willReturn(
+            $storedTargets !== null ? new MaintenanceModeFlag($storedTargets) : null
         );
+        $this->settingStorage->expects($expectDelete ? self::once() : self::never())->method('delete');
+        $this->settingStorage->expects($expectedRemaining !== null ? self::once() : self::never())->method('write')
+            ->willReturnCallback(static function (MaintenanceModeFlag $flag) use (&$written): void {
+                $written = $flag;
+            });
 
         $this->createService()->disable($disabled);
 
-        if ($expectedRemaining !== null) {
-            self::assertNotNull($written);
-            self::assertSame($expectedRemaining, $written->getTargets());
-        }
+        self::assertSame($expectedRemaining, $written !== null ? $written->getTargets() : null);
+        self::assertSame(
+            $expectedEventTargets,
+            $this->dispatchedEvents !== [] ? $this->dispatchedEvents[0]->getTargets() : null
+        );
     }
 
     /**
-     * @return iterable<string, array{string[], string[], string[]|null}>
+     * @return iterable<string, array{string[]|null, string[], bool, string[]|null, string[]|null}>
      */
-    public function provideDisableTargets(): iterable
+    public function provideDisableCases(): iterable
     {
-        yield 'one siteaccess out of all' => [[], ['admin'], ['site', 'site_fr']];
-        yield 'group out of all' => [[], ['site_group'], ['admin']];
-        yield 'one siteaccess out of a group' => [['site_group'], ['site_fr'], ['site']];
-        yield 'last remaining target' => [['admin'], ['admin'], null];
-        yield 'everything listed' => [['site_group'], ['site', 'site_fr'], null];
+        yield 'everything' => [['site'], [], true, null, []];
+        yield 'nothing stored' => [null, ['site'], false, null, null];
+        yield 'one siteaccess out of all' => [[], ['admin'], false, ['site', 'site_fr'], ['admin']];
+        yield 'group out of all' => [[], ['site_group'], false, ['admin'], ['site_group']];
+        yield 'one siteaccess out of a group' => [['site_group'], ['site_fr'], false, ['site'], ['site_fr']];
+        yield 'last remaining target' => [['admin'], ['admin'], true, null, ['admin']];
+        yield 'everything listed' => [['site_group'], ['site', 'site_fr'], true, null, ['site', 'site_fr']];
     }
 
     public function testDisableRejectsUnknownTargets(): void
@@ -271,10 +260,10 @@ final class MaintenanceModeServiceTest extends TestCase
         $clock->method('now')->willReturn(new DateTimeImmutable(self::NOW));
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addListener(MaintenanceModeEnabledEvent::class, function (object $event): void {
+        $dispatcher->addListener(MaintenanceModeEnabledEvent::class, function (MaintenanceModeEnabledEvent $event): void {
             $this->dispatchedEvents[] = $event;
         });
-        $dispatcher->addListener(MaintenanceModeDisabledEvent::class, function (object $event): void {
+        $dispatcher->addListener(MaintenanceModeDisabledEvent::class, function (MaintenanceModeDisabledEvent $event): void {
             $this->dispatchedEvents[] = $event;
         });
 
@@ -282,10 +271,7 @@ final class MaintenanceModeServiceTest extends TestCase
             $readStorage,
             $this->fileStorage,
             $this->settingStorage,
-            new TargetResolver(
-                ['site', 'site_fr', 'admin'],
-                ['site_group' => ['site', 'site_fr'], 'admin_group' => ['admin']]
-            ),
+            $this->createTargetResolver(),
             $clock,
             $dispatcher
         );
