@@ -1374,7 +1374,7 @@ class ContentService implements ContentServiceInterface
 
         $errors = $this->validate(
             $contentUpdateStruct,
-            ['content' => $content],
+            ['content' => $this->getContentToValidate($content, $contentUpdateStruct->initialLanguageCode)],
             $fieldIdentifiersToValidate
         );
 
@@ -1417,7 +1417,6 @@ class ContentService implements ContentServiceInterface
                 $isLanguageNew = !in_array($languageCode, $content->versionInfo->languageCodes);
                 $valueLanguageCode = $fieldDefinition->isTranslatable ? $languageCode : $mainLanguageCode;
                 $isFieldUpdated = isset($fields[$fieldDefinition->identifier][$valueLanguageCode]);
-                $isProcessed = isset($fieldValues[$fieldDefinition->identifier][$valueLanguageCode]);
 
                 if (!$isFieldUpdated && !$isLanguageNew) {
                     $isRetained = true;
@@ -1445,7 +1444,10 @@ class ContentService implements ContentServiceInterface
                 );
                 $fieldValues[$fieldDefinition->identifier][$languageCode] = $fieldValue;
 
-                if ($isRetained || $isCopied || ($isLanguageNew && $isEmpty && !$copyEmptyField) || $isProcessed) {
+                // The persistence layer copies the main language value of a non-translatable field to the other languages
+                $isCopied = $isCopied || $languageCode !== $valueLanguageCode;
+
+                if ($isRetained || $isCopied || ($isLanguageNew && $isEmpty && !$copyEmptyField)) {
                     continue;
                 }
 
@@ -1509,6 +1511,53 @@ class ContentService implements ContentServiceInterface
     }
 
     /**
+     * Returns the draft with the values its non-translatable fields are going to have once it is published.
+     *
+     * A draft edited in a language other than the main one takes them from the published version, so the values stored
+     * in the draft might be outdated.
+     *
+     * @throws NotFoundException
+     *
+     * @see copyNonTranslatableFieldsFromPublishedVersion
+     */
+    private function getContentToValidate(
+        APIContent $draft,
+        ?string $editedLanguageCode
+    ): APIContent {
+        $mainLanguageCode = $draft->getContentInfo()->getMainLanguageCode();
+        if (
+            $editedLanguageCode === null
+            || $editedLanguageCode === $mainLanguageCode
+            || !$draft->getContentInfo()->isPublished()
+        ) {
+            return $draft;
+        }
+
+        $publishedContent = $this->internalLoadContentById($draft->getId());
+        $contentType = $draft->getContentType();
+
+        $fields = [];
+        foreach ($draft->getFields() as $field) {
+            $fieldDefinition = $contentType->getFieldDefinition($field->getFieldDefinitionIdentifier());
+            if (
+                $fieldDefinition !== null
+                && !$fieldDefinition->isTranslatable()
+                && $field->getLanguageCode() === $mainLanguageCode
+            ) {
+                $field = $publishedContent->getField($field->getFieldDefinitionIdentifier(), $mainLanguageCode) ?? $field;
+            }
+
+            $fields[] = $field;
+        }
+
+        return new Content([
+            'versionInfo' => $draft->getVersionInfo(),
+            'contentType' => $contentType,
+            'internalFields' => $fields,
+        ]);
+    }
+
+    /**
      * Publishes a content version.
      *
      * Publishes a content version and deletes archive versions if they overflow max archive versions.
@@ -1557,7 +1606,7 @@ class ContentService implements ContentServiceInterface
         $this->repository->beginTransaction();
         try {
             $this->copyTranslationsFromPublishedVersion($content->versionInfo, $translations);
-            $this->copyNonTranslatableFieldsFromPublishedVersion($content->getVersionInfo());
+            $this->copyNonTranslatableFieldsFromPublishedVersion($content->getVersionInfo(), $translations);
             $content = $this->internalPublishVersion($content->getVersionInfo(), null, $translations);
             $this->repository->commit();
         } catch (Throwable $e) {
@@ -1569,26 +1618,32 @@ class ContentService implements ContentServiceInterface
     }
 
     /**
+     * @param string[] $translations
+     *
      * @throws APINotFoundException
+     * @throws \Ibexa\Contracts\Core\Repository\Exceptions\ContentFieldValidationException
      */
-    protected function copyNonTranslatableFieldsFromPublishedVersion(APIVersionInfo $versionInfo): void
-    {
+    protected function copyNonTranslatableFieldsFromPublishedVersion(
+        APIVersionInfo $versionInfo,
+        array $translations = Language::ALL
+    ): void {
+        // Reload the draft, copying the published translations might have changed it
         $currentVersionContent = $this->internalLoadContentById(
             $versionInfo->getContentInfo()->getId(),
             null,
             $versionInfo->getVersionNo()
         );
+        $versionInfo = $currentVersionContent->getVersionInfo();
         $contentType = $currentVersionContent->getContentType();
 
         $publishedContent = $this->internalLoadContentById($versionInfo->getContentInfo()->getId());
         $publishedVersionInfo = $publishedContent->getVersionInfo();
 
-        if (!$publishedVersionInfo->isPublished()) {
-            return;
-        }
-
-        $mainLanguageCode = $publishedContent->getVersionInfo()->getContentInfo()->getMainLanguageCode();
-        $publishedContentFieldsInMainLanguage = $publishedContent->getFieldsByLanguage($mainLanguageCode);
+        $mainLanguageCode = $versionInfo->getContentInfo()->getMainLanguageCode();
+        // A draft edited in another language must not override the published values
+        $usePublishedValues = $publishedVersionInfo->isPublished()
+            && $versionInfo->initialLanguageCode !== $mainLanguageCode;
+        $sourceContent = $usePublishedValues ? $publishedContent : $currentVersionContent;
 
         $fieldValues = [];
         $persistenceFields = [];
@@ -1598,23 +1653,23 @@ class ContentService implements ContentServiceInterface
 
             if (
                 $fieldDefinition->isTranslatable
-                || $field->languageCode === $versionInfo->initialLanguageCode
+                || (!$usePublishedValues && $field->getLanguageCode() === $mainLanguageCode)
             ) {
+                continue;
+            }
+
+            $newValue = $sourceContent->getFieldValue($field->getFieldDefinitionIdentifier(), $mainLanguageCode);
+            if ($newValue === null) {
                 continue;
             }
 
             $fieldType = $this->fieldTypeRegistry->getFieldType(
                 $fieldDefinition->fieldTypeIdentifier
             );
-
-            $newValue = (
-                $versionInfo->versionNo >= $publishedVersionInfo->versionNo
-                && $versionInfo->initialLanguageCode === $mainLanguageCode
-            )
-                ? $field->getValue()
-                : $publishedContentFieldsInMainLanguage[$field->fieldDefIdentifier]->getValue();
             $fieldValues[$fieldDefinition->identifier][$field->languageCode] = $newValue;
 
+            // Every language is updated explicitly, even if the values are equal, so that external storage
+            // can update its data (e.g. file references) for each field
             $persistenceFields[] = new SPIField(
                 [
                     'id' => $field->id,
@@ -1630,6 +1685,14 @@ class ContentService implements ContentServiceInterface
         if (count($persistenceFields) === 0) {
             return;
         }
+
+        // Replacing a value may delete its file, which a transaction rollback cannot restore,
+        // so a draft that cannot be published has to be rejected first
+        $this->validateVersionToPublish(
+            $versionInfo,
+            $translations,
+            $this->getContentToValidate($currentVersionContent, $versionInfo->initialLanguageCode)
+        );
 
         $updateStruct = new SPIContentUpdateStruct();
         $updateStruct->name = $this->nameSchemaService->resolveContentNameSchema(
@@ -1704,6 +1767,7 @@ class ContentService implements ContentServiceInterface
         // Find only translatable fields to update with selected languages
         $updateStruct = $this->newContentUpdateStruct();
         $updateStruct->initialLanguageCode = $versionInfo->initialLanguageCode;
+        $updateStruct->creatorId = $versionInfo->creatorId;
 
         $contentToPublish = $this->internalLoadContentById($contendId, null, $versionInfo->versionNo);
         $fallbackUpdateStruct = $this->newContentUpdateStruct();
@@ -1786,6 +1850,35 @@ class ContentService implements ContentServiceInterface
     }
 
     /**
+     * @param string[] $translations
+     *
+     * @throws APINotFoundException
+     * @throws \Ibexa\Contracts\Core\Repository\Exceptions\ContentFieldValidationException
+     * @throws \Ibexa\Contracts\Core\Repository\Exceptions\InvalidArgumentException
+     */
+    private function validateVersionToPublish(
+        APIVersionInfo $versionInfo,
+        array $translations,
+        ?APIContent $content = null
+    ): void {
+        $errors = $this->validate(
+            $versionInfo,
+            [
+                'content' => $content ?? $this->internalLoadContentById(
+                    $versionInfo->getContentInfo()->id,
+                    null,
+                    $versionInfo->versionNo
+                ),
+                'translations' => $translations,
+            ]
+        );
+
+        if (!empty($errors)) {
+            throw ContentFieldValidationException::createNewWithMultiline($errors, $versionInfo->getContentInfo()->name);
+        }
+    }
+
+    /**
      * Publishes a content version.
      *
      * Publishes a content version and deletes archive versions if they overflow max archive versions.
@@ -1813,21 +1906,7 @@ class ContentService implements ContentServiceInterface
             $publicationDate = $currentTime;
         }
 
-        $errors = $this->validate(
-            $versionInfo,
-            [
-                'content' => $this->internalLoadContentById(
-                    $versionInfo->getContentInfo()->id,
-                    null,
-                    $versionInfo->versionNo
-                ),
-                'translations' => $translations,
-            ]
-        );
-
-        if (!empty($errors)) {
-            throw ContentFieldValidationException::createNewWithMultiline($errors, $versionInfo->getContentInfo()->name);
-        }
+        $this->validateVersionToPublish($versionInfo, $translations);
 
         $contentInfo = $versionInfo->getContentInfo();
         $metadataUpdateStruct = new SPIMetadataUpdateStruct();
