@@ -13,6 +13,7 @@ use Ibexa\Contracts\Core\Repository\Exceptions\InvalidArgumentException;
 use Ibexa\Contracts\Core\Repository\PermissionResolver;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestMatcherInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\AccessMapInterface;
@@ -23,6 +24,7 @@ final class AnonymousUserAccessListener extends AbstractListener
 {
     /**
      * @param string[] $firewallLoginPaths
+     * @param iterable<RequestMatcherInterface> $anonymousAccessRequestMatchers
      */
     public function __construct(
         private readonly PermissionResolver $permissionResolver,
@@ -30,6 +32,7 @@ final class AnonymousUserAccessListener extends AbstractListener
         private readonly Security $security,
         private readonly array $firewallLoginPaths,
         private readonly AccessMapInterface $map,
+        private readonly iterable $anonymousAccessRequestMatchers = [],
     ) {}
 
     public function supports(Request $request): ?bool
@@ -91,7 +94,8 @@ final class AnonymousUserAccessListener extends AbstractListener
 
     /**
      * The anonymous-login permission check only applies to anonymous requests on a
-     * firewall that exposes a `login_path`, and never to the login page itself.
+     * firewall that exposes a `login_path`, and never to the login page itself
+     * or to requests exempted from this check by one of the request matchers.
      */
     private function isAnonymousLoginCheckApplicable(Request $request): bool
     {
@@ -109,6 +113,19 @@ final class AnonymousUserAccessListener extends AbstractListener
             ? ($this->firewallLoginPaths[$firewallConfig->getName()] ?? null)
             : null;
 
-        return $loginPath !== null && !str_ends_with($pathInfo, $loginPath);
+        return $loginPath !== null
+            && !str_ends_with($pathInfo, $loginPath)
+            && !$this->isExemptFromAnonymousLoginCheck($request);
+    }
+
+    private function isExemptFromAnonymousLoginCheck(Request $request): bool
+    {
+        foreach ($this->anonymousAccessRequestMatchers as $requestMatcher) {
+            if ($requestMatcher->matches($request)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

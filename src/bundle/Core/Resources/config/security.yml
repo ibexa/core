@@ -61,3 +61,4 @@ services:
         arguments:
             $innerListener: '@.inner'
             $map: '@security.access_map'
+            $anonymousAccessRequestMatchers: !tagged_iterator ibexa.security.anonymous_access.request_matcher
