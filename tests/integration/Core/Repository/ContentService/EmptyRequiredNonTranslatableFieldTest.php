@@ -72,7 +72,7 @@ final class EmptyRequiredNonTranslatableFieldTest extends BaseTest
         $content = $this->createAndPublishContent($contentType, [self::ENG_US => null]);
         $this->makeCodeFieldRequiredAndNonTranslatable($contentType);
 
-        $draft = $this->contentService->createContentDraft($content->contentInfo);
+        $draft = $this->contentService->createContentDraft($content->getContentInfo());
         $updateStruct = $this->contentService->newContentUpdateStruct();
         $updateStruct->initialLanguageCode = self::GER_DE;
         $updateStruct->setField(self::TITLE_FIELD, 'Title DE', self::GER_DE);
@@ -100,20 +100,178 @@ final class EmptyRequiredNonTranslatableFieldTest extends BaseTest
     }
 
     /**
-     * The empty value stored in the translation cannot be edited, so it must not block publishing.
+     * The empty value stored in the translation is replaced with the main language value.
+     *
+     * @dataProvider provideDraftInitialLanguageCodes
      */
-    public function testPublishVersionUsesMainLanguageValue(): void
+    public function testPublishVersionCopiesMainLanguageValueToTranslation(string $initialLanguageCode): void
     {
-        $draft = $this->createDraftWithFieldMadeNonTranslatable('Code EN', null);
+        $draft = $this->createDraftWithFieldMadeNonTranslatable('Code EN', null, $initialLanguageCode);
 
-        $content = $this->contentService->publishVersion($draft->getVersionInfo());
+        $this->assertPublishedCodeFieldValues('Code EN', $draft);
+    }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideDraftInitialLanguageCodes(): iterable
+    {
+        yield 'draft edited in the main language' => [self::ENG_US];
+        yield 'draft edited in the translation' => [self::GER_DE];
+    }
+
+    public function testPublishFirstVersionCopiesMainLanguageValueToTranslation(): void
+    {
+        $contentType = $this->createContentType();
+        $draft = $this->createDraft($contentType, [self::ENG_US => 'Code EN', self::GER_DE => null]);
+        $this->makeCodeFieldRequiredAndNonTranslatable($contentType);
+
+        $this->assertPublishedCodeFieldValues('Code EN', $draft);
+    }
+
+    public function testPublishOlderMainLanguageDraftCopiesItsValueToTranslation(): void
+    {
+        $olderDraft = $this->createDraftWithFieldMadeNonTranslatable('Code EN', null);
+        $newerDraft = $this->contentService->createContentDraft($olderDraft->getContentInfo());
+        $updateStruct = $this->contentService->newContentUpdateStruct();
+        $updateStruct->setField(self::CODE_FIELD, 'Newer code EN', self::ENG_US);
+        $newerDraft = $this->contentService->updateContent($newerDraft->getVersionInfo(), $updateStruct);
+        $this->contentService->publishVersion($newerDraft->getVersionInfo());
+
+        $this->assertPublishedCodeFieldValues('Code EN', $olderDraft);
+    }
+
+    /**
+     * The draft of the translation was created before the main language value was filled in and published.
+     *
+     * @dataProvider provideTranslationsToPublish
+     *
+     * @param string[] $translations
+     */
+    public function testOutdatedTranslationDraftUsesPublishedMainLanguageValue(array $translations): void
+    {
+        $contentType = $this->createContentType();
+        $content = $this->createAndPublishContent($contentType, [self::ENG_US => null]);
+        $this->makeCodeFieldRequiredAndNonTranslatable($contentType);
+        $translationDraft = $this->createTranslationDraft($content, []);
+        $this->publishMainLanguageCode($content, 'Code EN');
+
+        // Without updating the draft
+        $this->contentService->publishVersion($translationDraft->getVersionInfo(), $translations);
+        $this->assertCodeFieldValues('Code EN', $translationDraft);
+    }
+
+    /**
+     * @dataProvider provideTranslationsToPublish
+     *
+     * @param string[] $translations
+     */
+    public function testUpdateOutdatedTranslationDraft(array $translations): void
+    {
+        $contentType = $this->createContentType();
+        $content = $this->createAndPublishContent($contentType, [self::ENG_US => null]);
+        $this->makeCodeFieldRequiredAndNonTranslatable($contentType);
+        $translationDraft = $this->createTranslationDraft($content, []);
+        $this->publishMainLanguageCode($content, 'Code EN');
+
+        $updateStruct = $this->contentService->newContentUpdateStruct();
+        $updateStruct->initialLanguageCode = self::GER_DE;
+        $updateStruct->setField(self::TITLE_FIELD, 'New title DE', self::GER_DE);
+        $draft = $this->contentService->updateContent($translationDraft->getVersionInfo(), $updateStruct);
+
+        $this->contentService->publishVersion($draft->getVersionInfo(), $translations);
+        $this->assertCodeFieldValues('Code EN', $draft);
+    }
+
+    /**
+     * @return iterable<string, array{string[]}>
+     */
+    public static function provideTranslationsToPublish(): iterable
+    {
+        yield 'all translations' => [[]];
+        yield 'only the edited translation' => [[self::GER_DE]];
+    }
+
+    public function testUpdateTranslationDraftIsRejectedWhenPublishedValueWasEmptied(): void
+    {
+        $contentType = $this->createContentType();
+        $content = $this->createAndPublishContent($contentType, [self::ENG_US => 'Code EN']);
+        $translationDraft = $this->createTranslationDraft($content, null);
+        $this->publishMainLanguageCode($content, null);
+        $this->makeCodeFieldRequiredAndNonTranslatable($contentType);
+
+        $updateStruct = $this->contentService->newContentUpdateStruct();
+        $updateStruct->initialLanguageCode = self::GER_DE;
+        $updateStruct->setField(self::TITLE_FIELD, 'New title DE', self::GER_DE);
+
+        $this->assertCodeFieldErrors(
+            [self::GER_DE => self::TRANSLATION_MESSAGE],
+            fn (): Content => $this->contentService->updateContent($translationDraft->getVersionInfo(), $updateStruct)
+        );
+    }
+
+    /**
+     * @param string[]|null $fieldIdentifiersToValidate
+     */
+    private function createTranslationDraft(
+        Content $content,
+        ?array $fieldIdentifiersToValidate
+    ): Content {
+        $draft = $this->contentService->createContentDraft($content->getContentInfo());
+        $updateStruct = $this->contentService->newContentUpdateStruct();
+        $updateStruct->initialLanguageCode = self::GER_DE;
+        $updateStruct->setField(self::TITLE_FIELD, 'Title DE', self::GER_DE);
+
+        return $this->contentService->updateContent(
+            $draft->getVersionInfo(),
+            $updateStruct,
+            $fieldIdentifiersToValidate
+        );
+    }
+
+    private function publishMainLanguageCode(
+        Content $content,
+        ?string $value
+    ): void {
+        $draft = $this->contentService->createContentDraft($content->getContentInfo());
+        $updateStruct = $this->contentService->newContentUpdateStruct();
+        $updateStruct->setField(self::TITLE_FIELD, 'New title', self::ENG_US);
+        $updateStruct->setField(self::CODE_FIELD, $value, self::ENG_US);
+        $draft = $this->contentService->updateContent($draft->getVersionInfo(), $updateStruct);
+        $this->contentService->publishVersion($draft->getVersionInfo());
+    }
+
+    private function assertPublishedCodeFieldValues(
+        string $expectedValue,
+        Content $draft
+    ): void {
+        $this->contentService->publishVersion(
+            $this->contentService->loadVersionInfoById($draft->getId(), $draft->getVersionInfo()->getVersionNo())
+        );
+
+        $this->assertCodeFieldValues($expectedValue, $draft);
+    }
+
+    private function assertCodeFieldValues(
+        string $expectedValue,
+        Content $draft
+    ): void {
+        $content = $this->contentService->loadContent($draft->getId());
+        self::assertSame($draft->getVersionInfo()->getVersionNo(), $content->getVersionInfo()->getVersionNo());
         self::assertTrue($content->getVersionInfo()->isPublished());
+        foreach ([self::ENG_US, self::GER_DE] as $languageCode) {
+            self::assertSame(
+                $expectedValue,
+                (string)$content->getFieldValue(self::CODE_FIELD, $languageCode),
+                $languageCode
+            );
+        }
     }
 
     private function createDraftWithFieldMadeNonTranslatable(
         ?string $mainLanguageValue,
-        ?string $translationValue
+        ?string $translationValue,
+        string $initialLanguageCode = self::ENG_US
     ): Content {
         $contentType = $this->createContentType();
         $content = $this->createAndPublishContent(
@@ -122,7 +280,12 @@ final class EmptyRequiredNonTranslatableFieldTest extends BaseTest
         );
         $this->makeCodeFieldRequiredAndNonTranslatable($contentType);
 
-        return $this->contentService->createContentDraft($content->contentInfo);
+        return $this->contentService->createContentDraft(
+            $content->getContentInfo(),
+            null,
+            null,
+            $this->getRepository()->getContentLanguageService()->loadLanguage($initialLanguageCode)
+        );
     }
 
     private function createContentType(): ContentType
@@ -153,15 +316,25 @@ final class EmptyRequiredNonTranslatableFieldTest extends BaseTest
         ContentType $contentType,
         array $codeValues
     ): Content {
+        return $this->contentService->publishVersion(
+            $this->createDraft($contentType, $codeValues)->getVersionInfo()
+        );
+    }
+
+    /**
+     * @param array<string, string|null> $codeValues values of the "code" field by language code
+     */
+    private function createDraft(
+        ContentType $contentType,
+        array $codeValues
+    ): Content {
         $createStruct = $this->contentService->newContentCreateStruct($contentType, self::ENG_US);
         foreach ($codeValues as $languageCode => $value) {
             $createStruct->setField(self::TITLE_FIELD, 'Title', $languageCode);
             $createStruct->setField(self::CODE_FIELD, $value, $languageCode);
         }
 
-        return $this->contentService->publishVersion(
-            $this->contentService->createContent($createStruct)->getVersionInfo()
-        );
+        return $this->contentService->createContent($createStruct);
     }
 
     private function makeCodeFieldRequiredAndNonTranslatable(ContentType $contentType): void

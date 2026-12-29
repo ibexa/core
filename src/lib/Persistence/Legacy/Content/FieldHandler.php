@@ -397,8 +397,24 @@ class FieldHandler
             }
         }
 
+        // Copy from the already stored main language field, so that its external data can be shared
+        foreach ($fieldsToCopy as $fieldDefinitionId => $languageFields) {
+            if (isset($updatedFields[$fieldDefinitionId][$mainLanguageCode])) {
+                $fieldsToCopy[$fieldDefinitionId] = array_fill_keys(
+                    array_keys($languageFields),
+                    $updatedFields[$fieldDefinitionId][$mainLanguageCode]
+                );
+            }
+        }
+
         foreach ($nonTranslatableCopiesUpdateSet as $fieldDefinitionId => $languageCodes) {
             foreach ($languageCodes as $languageCode) {
+                if ($contentFieldMap[$fieldDefinitionId][$languageCode]->id === null) {
+                    // Virtual field, it has to be created first
+                    $fieldsToCopy[$fieldDefinitionId][$languageCode] = $updatedFields[$fieldDefinitionId][$mainLanguageCode];
+                    continue;
+                }
+
                 $this->updateCopiedField(
                     $contentFieldMap[$fieldDefinitionId][$languageCode],
                     $updateFieldMap[$fieldDefinitionId][$mainLanguageCode],

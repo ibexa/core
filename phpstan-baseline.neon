@@ -23569,12 +23569,6 @@ parameters:
 			path: src/lib/Repository/ContentService.php
 
 		-
-			message: '#^Cannot access offset string on iterable\<Ibexa\\Contracts\\Core\\Repository\\Values\\Content\\Field\>\.$#'
-			identifier: offsetAccess.nonOffsetAccessible
-			count: 1
-			path: src/lib/Repository/ContentService.php
-
-		-
 			message: '#^Cannot access property \$defaultValue on Ibexa\\Contracts\\Core\\Repository\\Values\\ContentType\\FieldDefinition\|null\.$#'
 			identifier: property.nonObject
 			count: 2

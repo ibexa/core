@@ -60,7 +60,7 @@ final class VersionValidator implements ContentValidator
 
         $contentType = $content->getContentType();
         $languageCodes = !empty($context['translations']) ? $context['translations'] : $content->versionInfo->languageCodes;
-        $mainLanguageCode = $content->contentInfo->mainLanguageCode;
+        $mainLanguageCode = $content->getContentInfo()->getMainLanguageCode();
 
         $allFieldErrors = [];
 
@@ -75,9 +75,9 @@ final class VersionValidator implements ContentValidator
 
             foreach ($languageCodes as $languageCode) {
                 // The main language value is decisive for a non-translatable field. A translation may still store
-                // a different one, e.g. from when the field was translatable, but it can no longer be edited.
-                $valueLanguageCode = $fieldDefinition->isTranslatable ? $languageCode : $mainLanguageCode;
-                $fieldValue = $content->getField($fieldDefinition->identifier, $valueLanguageCode)->value ?? $fieldDefinition->defaultValue;
+                // a different one, e.g. from when the field was translatable, but it is replaced on publishing.
+                $valueLanguageCode = $fieldDefinition->isTranslatable() ? $languageCode : $mainLanguageCode;
+                $fieldValue = $content->getField($fieldDefinition->getIdentifier(), $valueLanguageCode)->value ?? $fieldDefinition->getDefaultValue();
                 $fieldValue = $fieldType->acceptValue($fieldValue);
 
                 if ($fieldType->isEmptyValue($fieldValue)) {

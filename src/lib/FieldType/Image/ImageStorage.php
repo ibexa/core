@@ -164,6 +164,51 @@ class ImageStorage extends GatewayBasedStorage
         return true;
     }
 
+    /**
+     * Makes the language copy of a field use the image file of the original field, instead of storing the file again.
+     *
+     * @param array<string, mixed> $context
+     *
+     * @throws NotFoundException
+     * @throws \Ibexa\Contracts\Core\Repository\Exceptions\InvalidArgumentException
+     * @throws \Ibexa\Contracts\Core\Repository\Exceptions\ContentFieldValidationException
+     */
+    public function copyLegacyField(
+        VersionInfo $versionInfo,
+        Field $field,
+        Field $originalField,
+        array $context
+    ) {
+        if ($field->id === $originalField->id || $originalField->value->externalData !== null) {
+            return parent::copyLegacyField($versionInfo, $field, $originalField, $context);
+        }
+
+        if (!isset($originalField->value->data['id'])) {
+            // The original field is empty, it stores only its own metadata
+            $field->value->externalData = null;
+            $field->value->data = null;
+
+            return parent::copyLegacyField($versionInfo, $field, $originalField, $context);
+        }
+
+        $field->value->externalData = null;
+        $field->value->data = array_merge(
+            $originalField->value->data,
+            [
+                'imageId' => $this->buildImageId($versionInfo, $field),
+                'fieldId' => $field->id,
+                'versionNo' => $versionInfo->versionNo,
+                'languageCode' => $field->languageCode,
+            ]
+        );
+
+        if (!$this->gateway->hasImageReference($field->value->data['uri'], $field->id)) {
+            $this->gateway->storeImageReference($field->value->data['uri'], $field->id);
+        }
+
+        return true;
+    }
+
     public function getFieldData(
         VersionInfo $versionInfo,
         Field $field,
