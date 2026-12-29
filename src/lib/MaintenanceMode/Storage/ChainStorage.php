@@ -14,14 +14,21 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Reads from the first storage that holds a flag which has not expired. An expired flag left behind (e.g. a lock file
- * whose window has passed) does not hide the state of the storages after it. Fails open: a storage that cannot be
- * read is logged and skipped, so a broken storage never takes the site down.
+ * Reads the flag that decides the maintenance state: an active flag wins over a scheduled one, which wins over an
+ * expired one; between flags in the same state, the order of the storages decides. So a lock file scheduled for later,
+ * or left behind after its window, does not end maintenance that is active in another storage. Fails open: a storage
+ * that cannot be read is logged and skipped, so a broken storage never takes the site down.
  *
  * @internal
  */
 final class ChainStorage implements ReadableStorageInterface
 {
+    private const STATE_PRECEDENCE = [
+        MaintenanceModeFlag::STATE_ACTIVE,
+        MaintenanceModeFlag::STATE_SCHEDULED,
+        MaintenanceModeFlag::STATE_EXPIRED,
+    ];
+
     /** @var iterable<ReadableStorageInterface> */
     private iterable $storages;
 
@@ -42,13 +49,12 @@ final class ChainStorage implements ReadableStorageInterface
         $this->clock = $clock;
     }
 
-    /**
-     * The first flag that has not expired; when every flag found has expired, the first of them, so that the state
-     * still reads as expired.
-     */
     public function read(): ?MaintenanceModeFlag
     {
-        $expired = null;
+        $now = $this->clock->now();
+
+        /** @var array<string, MaintenanceModeFlag> $firstByState */
+        $firstByState = [];
         foreach ($this->storages as $storage) {
             try {
                 $flag = $storage->read();
@@ -65,13 +71,20 @@ final class ChainStorage implements ReadableStorageInterface
                 continue;
             }
 
-            if ($flag->getState($this->clock->now()) !== MaintenanceModeFlag::STATE_EXPIRED) {
+            $state = $flag->getState($now);
+            if ($state === MaintenanceModeFlag::STATE_ACTIVE) {
                 return $flag;
             }
 
-            $expired = $expired ?? $flag;
+            $firstByState[$state] = $firstByState[$state] ?? $flag;
         }
 
-        return $expired;
+        foreach (self::STATE_PRECEDENCE as $state) {
+            if (isset($firstByState[$state])) {
+                return $firstByState[$state];
+            }
+        }
+
+        return null;
     }
 }
