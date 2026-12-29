@@ -13,6 +13,7 @@ use Ibexa\Contracts\Core\Repository\Exceptions\InvalidArgumentException;
 use Ibexa\Contracts\Core\Repository\PermissionResolver;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\UriSigner;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\AccessMapInterface;
@@ -30,6 +31,8 @@ final class AnonymousUserAccessListener extends AbstractListener
         private readonly Security $security,
         private readonly array $firewallLoginPaths,
         private readonly AccessMapInterface $map,
+        private readonly UriSigner $uriSigner,
+        private readonly string $fragmentPath,
     ) {}
 
     public function supports(Request $request): ?bool
@@ -74,8 +77,12 @@ final class AnonymousUserAccessListener extends AbstractListener
             return;
         }
 
+        $isSignedFragment = str_ends_with($request->getPathInfo(), $this->fragmentPath)
+            && $this->uriSigner->checkRequest($request);
+
         if (
-            $this->permissionResolver->canUser(
+            $isSignedFragment
+            || $this->permissionResolver->canUser(
                 'user',
                 'login',
                 $request->attributes->get('siteaccess')
@@ -109,10 +116,6 @@ final class AnonymousUserAccessListener extends AbstractListener
             ? ($this->firewallLoginPaths[$firewallConfig->getName()] ?? null)
             : null;
 
-        $isFragmentRequest = $request->attributes->has('_check_controller_is_allowed');
-
-        return $loginPath !== null
-            && !str_ends_with($pathInfo, $loginPath)
-            && !$isFragmentRequest;
+        return $loginPath !== null && !str_ends_with($pathInfo, $loginPath);
     }
 }
