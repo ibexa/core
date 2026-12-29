@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Bundle\SecurityBundle\Security\FirewallConfig;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestMatcher\PathRequestMatcher;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Security\Core\Authentication\Token\AbstractToken;
@@ -279,6 +280,64 @@ final class AnonymousUserAccessListenerTest extends TestCase
         $listener->authenticate($event);
     }
 
+    public function testSkipsLoginPolicyCheckWhenAnyRequestMatcherMatches(): void
+    {
+        $listener = $this->createListenerWithPublicPaths('^/other$', '^/register$');
+        $request = Request::create('/register');
+        $this->mockAccessMapGetPatterns();
+
+        $this->permissionResolver
+            ->expects(self::never())
+            ->method('canUser');
+
+        // No `access_control` rule matches, so there is nothing left to check.
+        self::assertNull($listener->supports($request));
+
+        $listener->authenticate($this->createMainRequestEvent($request));
+    }
+
+    public function testEnforcesAccessControlWhenRequestMatcherMatches(): void
+    {
+        $listener = $this->createListenerWithPublicPaths('^/register$');
+        $request = Request::create('/register');
+        $this->patterns = [['ROLE_USER'], null];
+        $this->mockAccessMapGetPatterns();
+
+        $this->permissionResolver
+            ->expects(self::never())
+            ->method('canUser');
+
+        $this->accessDecisionManager
+            ->expects(self::once())
+            ->method('decide')
+            ->willReturn(false);
+
+        self::assertTrue($listener->supports($request));
+
+        $this->expectException(AccessDeniedException::class);
+
+        $listener->authenticate($this->createMainRequestEvent($request));
+    }
+
+    public function testChecksLoginPolicyWhenNoRequestMatcherMatches(): void
+    {
+        $listener = $this->createListenerWithPublicPaths('^/register$');
+        $siteAccess = new SiteAccess('corporate', 'default');
+        $request = Request::create('/members');
+        $request->attributes->set('siteaccess', $siteAccess);
+
+        $this->permissionResolver
+            ->expects(self::once())
+            ->method('canUser')
+            ->with('user', 'login', $siteAccess)
+            ->willReturn(false);
+
+        $this->expectException(AccessDeniedException::class);
+        $this->expectExceptionMessage('Anonymous user cannot login to the current siteaccess');
+
+        $listener->authenticate($this->createMainRequestEvent($request));
+    }
+
     public function testHandleWhenTheAccessDecisionManagerDecidesToRefuseAccess(): void
     {
         $this->patterns = [['foo' => 'bar'], null];
@@ -324,6 +383,30 @@ final class AnonymousUserAccessListenerTest extends TestCase
 
         $this->listener->supports($request);
 
+        return new RequestEvent(
+            $this->createMock(HttpKernelInterface::class),
+            $request,
+            HttpKernelInterface::MAIN_REQUEST
+        );
+    }
+
+    private function createListenerWithPublicPaths(string ...$pathPatterns): AnonymousUserAccessListener
+    {
+        return new AnonymousUserAccessListener(
+            $this->permissionResolver,
+            $this->innerListener,
+            $this->security,
+            ['main' => '/login'],
+            $this->accessMap,
+            array_map(
+                static fn (string $pathPattern): PathRequestMatcher => new PathRequestMatcher($pathPattern),
+                $pathPatterns
+            )
+        );
+    }
+
+    private function createMainRequestEvent(Request $request): RequestEvent
+    {
         return new RequestEvent(
             $this->createMock(HttpKernelInterface::class),
             $request,
