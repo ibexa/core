@@ -13,6 +13,7 @@ use Ibexa\Core\Persistence\Cache\Adapter\TransactionalInMemoryCacheAdapter;
 use PHPUnit\Framework\TestCase;
 use Redis;
 use RedisArray;
+use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
 use Symfony\Component\Cache\Marshaller\DefaultMarshaller;
 use Symfony\Component\Cache\Marshaller\DeflateMarshaller;
@@ -46,6 +47,8 @@ final class RedisTagAwareAdapterTest extends TestCase
 
     protected function tearDown(): void
     {
+        ClockMock::withClockMock(false);
+
         if (!isset($this->redis)) {
             return;
         }
@@ -227,6 +230,38 @@ final class RedisTagAwareAdapterTest extends TestCase
     }
 
     /**
+     * @dataProvider provideShardedSetups
+     */
+    public function testPrunePausesBetweenBatches(bool $isSharded): void
+    {
+        $adapter = $this->createAdapter($isSharded ? $this->createShardedRedis() : $this->redis);
+        $adapter->setPrunePause(10);
+
+        // Takes at least two batches, so there is at least one pause
+        self::assertGreaterThanOrEqual(10, $this->getPauseWhenPruningLargeTag($adapter));
+    }
+
+    /**
+     * @dataProvider provideShardedSetups
+     */
+    public function testPruneDoesNotPauseIfDisabled(bool $isSharded): void
+    {
+        $adapter = $this->createAdapter($isSharded ? $this->createShardedRedis() : $this->redis);
+        $adapter->setPrunePause(0);
+
+        self::assertSame(0, $this->getPauseWhenPruningLargeTag($adapter));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideShardedSetups(): iterable
+    {
+        yield 'single node' => [false];
+        yield 'sharded setup' => [true];
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function provideKeyPrefixes(): iterable
@@ -246,6 +281,24 @@ final class RedisTagAwareAdapterTest extends TestCase
         if (extension_loaded('igbinary')) {
             yield 'igbinary serialization' => ['', new DefaultMarshaller(true)];
         }
+    }
+
+    /**
+     * @return int milliseconds, without actually waiting for them
+     */
+    private function getPauseWhenPruningLargeTag(RedisTagAwareAdapter $adapter): int
+    {
+        $missing = array_map(fn (int $i): string => "{$this->namespace}:missing-$i", range(1, 1500));
+        $this->redis->sAdd($this->getTagId(self::CONTENT_TYPE_TAG), ...$missing);
+
+        ClockMock::register(RedisTagAwareAdapter::class);
+        ClockMock::withClockMock(true);
+        $start = ClockMock::microtime(true);
+
+        self::assertTrue($adapter->prune());
+        self::assertSame([], $this->getReferences(self::CONTENT_TYPE_TAG));
+
+        return (int)round((ClockMock::microtime(true) - $start) * 1000);
     }
 
     /**

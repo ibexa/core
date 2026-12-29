@@ -179,6 +179,8 @@ LUA;
 
     private MarshallerInterface $tagsMarshaller;
 
+    private int $prunePause = 0;
+
     /**
      * @param \Redis|\RedisArray|\RedisCluster|PredisClientInterface|RedisProxy|RedisClusterProxy $redis
      */
@@ -193,6 +195,14 @@ LUA;
         $this->redis = $redis;
         $this->tagsMarshaller = $marshaller ?? new DefaultMarshaller();
         $this->tagIdPrefix = ($namespace === '' ? '' : $namespace . ':') . self::TAGS_PREFIX;
+    }
+
+    /**
+     * @param int $milliseconds pause between two batches when pruning, leaves Redis time to handle other requests
+     */
+    public function setPrunePause(int $milliseconds): void
+    {
+        $this->prunePause = max(0, $milliseconds);
     }
 
     public function prune(): bool
@@ -227,6 +237,10 @@ LUA;
             foreach (array_chunk($tagIds, self::TAGS_PER_SCRIPT) as $chunk) {
                 $this->pruneTags($keyPrefix, $chunk);
             }
+
+            if ($cursor !== '0') {
+                $this->pausePruning();
+            }
         } while ($cursor !== '0');
     }
 
@@ -239,6 +253,10 @@ LUA;
                 [$cursor, $tagIds] = $executeOnShard('SCAN', $cursor, 'MATCH', $pattern, 'COUNT', self::SCAN_COUNT);
                 foreach ($tagIds as $tagId) {
                     $this->pruneShardedTag($executeOnShard, $tagId);
+                }
+
+                if ($cursor !== '0') {
+                    $this->pausePruning();
                 }
             } while ($cursor !== '0');
         }
@@ -258,17 +276,26 @@ LUA;
         do {
             [$cursor, $ids] = $executeOnShard('SSCAN', $tagId, $cursor, 'COUNT', self::SCAN_COUNT);
             $missing = array_filter($ids, fn (string $id): bool => !$this->itemExists($id));
-            if (empty($missing)) {
-                continue;
+            if (!empty($missing)) {
+                $executeOnShard('SREM', $tagId, ...array_values($missing));
+
+                $restored = array_filter($missing, fn (string $id): bool => $this->itemExists($id));
+                if (!empty($restored)) {
+                    $executeOnShard('SADD', $tagId, ...array_values($restored));
+                }
             }
 
-            $executeOnShard('SREM', $tagId, ...array_values($missing));
-
-            $restored = array_filter($missing, fn (string $id): bool => $this->itemExists($id));
-            if (!empty($restored)) {
-                $executeOnShard('SADD', $tagId, ...array_values($restored));
+            if ($cursor !== '0') {
+                $this->pausePruning();
             }
         } while ($cursor !== '0');
+    }
+
+    private function pausePruning(): void
+    {
+        if ($this->prunePause > 0) {
+            usleep($this->prunePause * 1000);
+        }
     }
 
     /**
@@ -463,6 +490,10 @@ LUA;
                 self::PRUNE_SCRIPT,
                 array_merge([$keyPrefix, self::SCAN_COUNT], $unfinished)
             );
+
+            if (!empty($unfinished)) {
+                $this->pausePruning();
+            }
         }
     }
 

@@ -38,6 +38,22 @@ final class RedisTagAwareCachePoolPassTest extends AbstractCompilerPassTestCase
         $this->assertContainerBuilderHasService('cache.redis', $expectedClass);
     }
 
+    public function testProcessSetsPrunePause(): void
+    {
+        $this->setDefinition(
+            'cache.redis',
+            (new Definition(SymfonyRedisTagAwareAdapter::class))->setPublic(true)->addTag('cache.pool')
+        );
+
+        $this->compile();
+
+        $this->assertContainerBuilderHasServiceDefinitionWithMethodCall(
+            'cache.redis',
+            'setPrunePause',
+            ['%ibexa.spi.persistence.cache.redis.prune_pause%']
+        );
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */

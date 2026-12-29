@@ -20,6 +20,8 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
  */
 final class RedisTagAwareCachePoolPass implements CompilerPassInterface
 {
+    private const PRUNE_PAUSE_PARAMETER = 'ibexa.spi.persistence.cache.redis.prune_pause';
+
     public function process(ContainerBuilder $container): void
     {
         foreach (array_keys($container->findTaggedServiceIds('cache.pool')) as $id) {
@@ -27,6 +29,7 @@ final class RedisTagAwareCachePoolPass implements CompilerPassInterface
             $class = $container->getParameterBag()->resolveValue($definition->getClass());
             if (is_string($class) && ltrim($class, '\\') === SymfonyRedisTagAwareAdapter::class) {
                 $definition->setClass(RedisTagAwareAdapter::class);
+                $definition->addMethodCall('setPrunePause', ['%' . self::PRUNE_PAUSE_PARAMETER . '%']);
             }
         }
     }
