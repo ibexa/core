@@ -61,3 +61,4 @@ services:
         arguments:
             $innerListener: '@.inner'
             $map: '@security.access_map'
+            $fragmentPath: '%fragment.path%'
