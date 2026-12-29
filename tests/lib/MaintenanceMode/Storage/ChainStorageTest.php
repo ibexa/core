@@ -29,7 +29,7 @@ final class ChainStorageTest extends TestCase
      *
      * @param array<MaintenanceModeFlag|null> $flags in order of precedence
      */
-    public function testReturnsTheFirstFlagThatHasNotExpired(
+    public function testReturnsTheFlagThatDecidesTheState(
         array $flags,
         ?int $expectedIndex
     ): void {
@@ -49,12 +49,16 @@ final class ChainStorageTest extends TestCase
         $file = new MaintenanceModeFlag([], null, null, null, MaintenanceModeFlag::SOURCE_FILE);
         $scheduled = new MaintenanceModeFlag([], new DateTimeImmutable('2026-12-21'), null, null, MaintenanceModeFlag::SOURCE_FILE);
         $expired = new MaintenanceModeFlag([], null, new DateTimeImmutable('2026-12-19'), null, MaintenanceModeFlag::SOURCE_FILE);
+        $otherScheduled = new MaintenanceModeFlag([], new DateTimeImmutable('2026-12-22'));
         $otherExpired = new MaintenanceModeFlag([], null, new DateTimeImmutable('2026-12-18'));
 
         yield 'nothing stored' => [[null], null];
-        yield 'first storage with a flag wins' => [[null, $file, $active], 1];
-        yield 'scheduled flag wins over the next storage' => [[$scheduled, $active], 0];
+        yield 'first active flag wins' => [[null, $file, $active], 1];
+        yield 'scheduled flag does not end active maintenance in the next storage' => [[$scheduled, $active], 1];
         yield 'expired flag does not hide the next storage' => [[$expired, $active], 1];
+        yield 'active flag wins over scheduled and expired ones' => [[$expired, $scheduled, $active], 2];
+        yield 'only scheduled flags: the first of them' => [[$scheduled, $otherScheduled], 0];
+        yield 'scheduled flag wins over an expired one' => [[$expired, $scheduled], 1];
         yield 'only expired flags: the first of them' => [[$expired, $otherExpired], 0];
     }
 
