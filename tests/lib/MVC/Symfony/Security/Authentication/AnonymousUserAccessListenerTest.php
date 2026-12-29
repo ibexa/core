@@ -42,6 +42,8 @@ final class AnonymousUserAccessListenerTest extends TestCase
 
     private MockObject & AccessMapInterface $accessMap;
 
+    private UriSigner $uriSigner;
+
     /** @var array<mixed, mixed> */
     private array $patterns = [null, null];
 
@@ -63,6 +65,8 @@ final class AnonymousUserAccessListenerTest extends TestCase
             $this->accessMap
         );
 
+        $this->uriSigner = new UriSigner('secret');
+
         // The default listener models a login-capable firewall (`main`).
         $this->security = $this->createSecurityForFirewall('main');
         $this->listener = new AnonymousUserAccessListener(
@@ -70,7 +74,9 @@ final class AnonymousUserAccessListenerTest extends TestCase
             $this->innerListener,
             $this->security,
             ['main' => '/login'],
-            $this->accessMap
+            $this->accessMap,
+            $this->uriSigner,
+            '/_fragment'
         );
     }
 
@@ -156,23 +162,77 @@ final class AnonymousUserAccessListenerTest extends TestCase
 
     public function testAuthenticateSkipsLoginCheckForSignedFragment(): void
     {
-        $uriSigner = new UriSigner('secret');
-        $request = Request::create($uriSigner->sign('http://localhost/_fragment?_path=foo%3Dbar'));
-        $request->attributes->set('siteaccess', new SiteAccess('restricted', 'default'));
-        $event = new RequestEvent(
-            self::createStub(HttpKernelInterface::class),
-            $request,
-            HttpKernelInterface::MAIN_REQUEST
-        );
-
-        $fragmentListener = new FragmentListener($uriSigner);
-        $fragmentListener->onKernelRequest($event);
+        $event = $this->createSignedFragmentEvent();
 
         $this->permissionResolver
             ->expects(self::never())
             ->method('canUser');
 
         $this->listener->authenticate($event);
+    }
+
+    /**
+     * @dataProvider provideUrlsThatAreNotSignedFragments
+     */
+    public function testAuthenticateChecksLoginWhenNotSignedFragment(string $url): void
+    {
+        $siteAccess = new SiteAccess('restricted', 'default');
+        $request = Request::create($url);
+        $request->attributes->set('siteaccess', $siteAccess);
+        $event = new RequestEvent(
+            self::createStub(HttpKernelInterface::class),
+            $request,
+            HttpKernelInterface::MAIN_REQUEST
+        );
+
+        $this->permissionResolver
+            ->expects(self::once())
+            ->method('canUser')
+            ->with('user', 'login', $siteAccess)
+            ->willReturn(false);
+
+        $this->expectException(AccessDeniedException::class);
+
+        $this->listener->authenticate($event);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideUrlsThatAreNotSignedFragments(): iterable
+    {
+        yield 'unsigned fragment' => ['http://localhost/_fragment?_path=foo%3Dbar'];
+        yield 'signed page' => [(new UriSigner('secret'))->sign('http://localhost/some/path')];
+    }
+
+    public function testAuthenticateEnforcesAccessControlForSignedFragment(): void
+    {
+        $event = $this->createSignedFragmentEvent();
+        $this->patterns = [['ROLE_USER'], null];
+        $this->mockAccessMapGetPatterns();
+
+        $this->permissionResolver
+            ->expects(self::never())
+            ->method('canUser');
+
+        $this->listener->supports($event->getRequest());
+
+        $this->accessDecisionManager
+            ->expects(self::once())
+            ->method('decide')
+            ->willReturn(false);
+
+        $this->expectException(AccessDeniedException::class);
+
+        $this->listener->authenticate($event);
+    }
+
+    public function testSupportsSignedFragment(): void
+    {
+        $event = $this->createSignedFragmentEvent();
+        $this->mockAccessMapGetPatterns();
+
+        self::assertTrue($this->listener->supports($event->getRequest()));
     }
 
     public function testSupportsSkipsUserContextHashRequest(): void
@@ -354,6 +414,22 @@ final class AnonymousUserAccessListenerTest extends TestCase
         );
     }
 
+    private function createSignedFragmentEvent(): RequestEvent
+    {
+        $request = Request::create($this->uriSigner->sign('http://localhost/_fragment?_path=foo%3Dbar'));
+        $request->attributes->set('siteaccess', new SiteAccess('restricted', 'default'));
+        $event = new RequestEvent(
+            self::createStub(HttpKernelInterface::class),
+            $request,
+            HttpKernelInterface::MAIN_REQUEST
+        );
+
+        $fragmentListener = new FragmentListener($this->uriSigner);
+        $fragmentListener->onKernelRequest($event);
+
+        return $event;
+    }
+
     private function mockAccessMapGetPatterns(): void
     {
         $this->accessMap
@@ -376,7 +452,9 @@ final class AnonymousUserAccessListenerTest extends TestCase
             $this->innerListener,
             $this->createSecurityForFirewall($firewallName),
             $firewallLoginPaths,
-            $this->accessMap
+            $this->accessMap,
+            $this->uriSigner,
+            '/_fragment'
         );
     }
 
