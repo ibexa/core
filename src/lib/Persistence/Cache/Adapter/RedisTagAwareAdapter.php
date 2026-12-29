@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Ibexa\Core\Persistence\Cache\Adapter;
 
+use Predis\Client as PredisClient;
 use Predis\ClientInterface as PredisClientInterface;
 use Predis\Connection\Aggregate\ClusterInterface as Predis1ClusterInterface;
 use Predis\Connection\Cluster\ClusterInterface as Predis2ClusterInterface;
@@ -32,7 +33,8 @@ use Symfony\Component\Cache\Traits\RedisProxy;
  *  - {@see prune()} removes the remaining references: to items which expired, were evicted, or lost the tag since.
  *
  * All but the first rely on Lua scripts accessing items and tags at once, so they need all keys on a single (master)
- * node. On sharded setups references are left in place on delete and invalidation, and pruning is not supported.
+ * node. On sharded setups references are left in place on delete and invalidation, and pruning is slower and only
+ * removes references to items which don't exist, see {@see pruneShardedTag()}.
  *
  * @internal
  */
@@ -195,27 +197,12 @@ LUA;
 
     public function prune(): bool
     {
-        if ($this->isSharded()) {
-            if ($this->logger !== null) {
-                $this->logger->warning('Pruning cache tags is not supported on sharded Redis setups.');
-            }
-
-            return false;
-        }
-
         try {
-            $keyPrefix = $this->getKeyPrefix();
-            $cursor = '0';
-            do {
-                [$cursor, $tagIds] = $this->executeScript(
-                    self::SCAN_SCRIPT,
-                    [$cursor, $keyPrefix . $this->tagIdPrefix . '*', self::SCAN_COUNT]
-                );
-
-                foreach (array_chunk($tagIds, self::TAGS_PER_SCRIPT) as $chunk) {
-                    $this->pruneTags($keyPrefix, $chunk);
-                }
-            } while ($cursor !== '0');
+            if ($this->isSharded()) {
+                $this->pruneShards();
+            } else {
+                $this->pruneSingleNode();
+            }
         } catch (\Exception $e) {
             if ($this->logger !== null) {
                 $this->logger->warning('Failed to prune cache tags: ' . $e->getMessage(), ['exception' => $e]);
@@ -225,6 +212,134 @@ LUA;
         }
 
         return true;
+    }
+
+    private function pruneSingleNode(): void
+    {
+        $keyPrefix = $this->getKeyPrefix();
+        $cursor = '0';
+        do {
+            [$cursor, $tagIds] = $this->executeScript(
+                self::SCAN_SCRIPT,
+                [$cursor, $keyPrefix . $this->tagIdPrefix . '*', self::SCAN_COUNT]
+            );
+
+            foreach (array_chunk($tagIds, self::TAGS_PER_SCRIPT) as $chunk) {
+                $this->pruneTags($keyPrefix, $chunk);
+            }
+        } while ($cursor !== '0');
+    }
+
+    private function pruneShards(): void
+    {
+        $pattern = $this->getKeyPrefix() . $this->tagIdPrefix . '*';
+        foreach ($this->getShards() as $executeOnShard) {
+            $cursor = '0';
+            do {
+                [$cursor, $tagIds] = $executeOnShard('SCAN', $cursor, 'MATCH', $pattern, 'COUNT', self::SCAN_COUNT);
+                foreach ($tagIds as $tagId) {
+                    $this->pruneShardedTag($executeOnShard, $tagId);
+                }
+            } while ($cursor !== '0');
+        }
+    }
+
+    /**
+     * Items can be on other shards than the tag, so checking them and removing references takes separate steps. An item
+     * saved in between loses its new reference, which is why removed references are checked again and restored.
+     *
+     * @param \Closure(string|int ...$arguments): mixed $executeOnShard
+     */
+    private function pruneShardedTag(
+        \Closure $executeOnShard,
+        string $tagId
+    ): void {
+        $cursor = '0';
+        do {
+            [$cursor, $ids] = $executeOnShard('SSCAN', $tagId, $cursor, 'COUNT', self::SCAN_COUNT);
+            $missing = array_filter($ids, fn (string $id): bool => !$this->itemExists($id));
+            if (empty($missing)) {
+                continue;
+            }
+
+            $executeOnShard('SREM', $tagId, ...array_values($missing));
+
+            $restored = array_filter($missing, fn (string $id): bool => $this->itemExists($id));
+            if (!empty($restored)) {
+                $executeOnShard('SADD', $tagId, ...array_values($restored));
+            }
+        } while ($cursor !== '0');
+    }
+
+    /**
+     * @throws RedisException
+     */
+    private function itemExists(string $id): bool
+    {
+        $result = $this->redis->exists($id);
+        // Clients return false or an error object on failure, which must not be mistaken for a missing item
+        if (!is_int($result)) {
+            throw new RedisException('Failed to check if a cache item exists');
+        }
+
+        return $result > 0;
+    }
+
+    /**
+     * Returns a function per (master) node, executing a command on it. Key prefix (if any) is not applied to arguments.
+     *
+     * @return iterable<\Closure(string|int ...$arguments): mixed>
+     */
+    private function getShards(): iterable
+    {
+        if ($this->redis instanceof PredisClientInterface) {
+            foreach ($this->redis->getConnection() as $connection) {
+                $client = new PredisClient($connection);
+                yield static function (...$arguments) use ($client) {
+                    $result = $client->executeRaw($arguments);
+                    // None of the used commands returns a string, unless it is an error message
+                    if (is_string($result)) {
+                        throw new RedisException($result);
+                    }
+
+                    return $result;
+                };
+            }
+        } elseif ($this->redis instanceof \RedisArray) {
+            $hosts = $this->redis->_hosts();
+            if (!is_array($hosts)) {
+                throw new RedisException('Failed to get hosts of RedisArray');
+            }
+
+            foreach ($hosts as $host) {
+                $node = $this->redis->_instance($host);
+                if (!$node instanceof \Redis) {
+                    throw new RedisException("Failed to connect to $host");
+                }
+
+                yield static function (...$arguments) use ($node) {
+                    $node->clearLastError();
+                    $result = $node->rawCommand(...$arguments);
+                    if ($result === false) {
+                        throw new RedisException($node->getLastError() ?? "Failed to execute {$arguments[0]}");
+                    }
+
+                    return $result;
+                };
+            }
+        } else {
+            foreach ($this->redis->_masters() as $node) {
+                yield function (...$arguments) use ($node) {
+                    $this->redis->clearLastError();
+                    $result = $this->redis->rawCommand($node, ...$arguments);
+                    if ($result === false) {
+                        throw new RedisException($this->redis->getLastError() ?? "Failed to execute {$arguments[0]}");
+                    }
+
+                    return $result;
+                };
+            }
+        }
     }
 
     /**
@@ -390,7 +505,10 @@ LUA;
             return $prefix ? $prefix->getPrefix() : '';
         }
 
-        return (string)$this->redis->getOption(\Redis::OPT_PREFIX);
+        $prefix = $this->redis->getOption(\Redis::OPT_PREFIX);
+
+        // RedisArray returns an option per host
+        return (string)(is_array($prefix) ? reset($prefix) : $prefix);
     }
 
     private function isSharded(): bool

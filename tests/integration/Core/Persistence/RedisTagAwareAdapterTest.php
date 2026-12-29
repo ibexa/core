@@ -189,15 +189,41 @@ final class RedisTagAwareAdapterTest extends TestCase
         self::assertSame(["{$this->namespace}:" . self::KEY], $this->getReferences(self::CONTENT_TAG));
     }
 
-    public function testPruneIsNotSupportedOnShardedSetup(): void
+    /**
+     * @dataProvider provideKeyPrefixes
+     */
+    public function testPruneOnShardedSetupRemovesOnlyReferencesToMissingItems(string $keyPrefix): void
     {
-        $host = sprintf('%s:%d', $this->getHost(), $this->getPort());
-        $adapter = $this->createAdapter(new RedisArray([$host]));
-        $this->redis->sAdd($this->getTagId(self::CONTENT_TAG), 'item-on-another-shard');
+        $this->redis->setOption(Redis::OPT_PREFIX, $keyPrefix);
+        $shards = $this->createShardedRedis();
+        $shards->setOption(Redis::OPT_PREFIX, $keyPrefix);
+        $adapter = $this->createAdapter($shards);
+        $this->save($adapter, 'ibx-c-2-0', 'other content', ['c-2', self::CONTENT_TYPE_TAG]);
+        $this->save($adapter, self::KEY, 'deleted');
+        $adapter->deleteItem(self::KEY);
+        // More references than checked at once
+        $missing = array_map(fn (int $i): string => "{$this->namespace}:missing-$i", range(1, 1500));
+        $this->redis->sAdd($this->getTagId(self::CONTENT_TYPE_TAG), ...$missing);
 
-        self::assertFalse($adapter->prune());
+        self::assertTrue($adapter->prune());
 
-        self::assertSame(['item-on-another-shard'], $this->getReferences(self::CONTENT_TAG));
+        self::assertSame([], $this->getReferences(self::CONTENT_TAG));
+        self::assertSame(["{$this->namespace}:ibx-c-2-0"], $this->getReferences('c-2'));
+        self::assertSame(["{$this->namespace}:ibx-c-2-0"], $this->getReferences(self::CONTENT_TYPE_TAG));
+    }
+
+    public function testPruneOnShardedSetupKeepsReferencesToItemSavedMeanwhile(): void
+    {
+        $otherProcess = $this->createAdapter($this->redis);
+        $this->redis->sAdd($this->getTagId(self::CONTENT_TAG), "{$this->namespace}:" . self::KEY);
+        $adapter = $this->createAdapter($this->createShardedRedis(function () use ($otherProcess): void {
+            $this->save($otherProcess, self::KEY, 'version 2');
+        }));
+
+        self::assertTrue($adapter->prune());
+
+        self::assertTrue($otherProcess->getItem(self::KEY)->isHit());
+        self::assertSame(["{$this->namespace}:" . self::KEY], $this->getReferences(self::CONTENT_TAG));
     }
 
     /**
@@ -275,6 +301,50 @@ final class RedisTagAwareAdapterTest extends TestCase
             ) {
                 $result = parent::__call($method, $args);
                 if ($method === 'exec' && $this->callback !== null) {
+                    $callback = $this->callback;
+                    $this->callback = null;
+                    $callback();
+                }
+
+                return $result;
+            }
+        };
+    }
+
+    /**
+     * A single shard, which is still handled as a sharded setup.
+     *
+     * @param \Closure|null $callback called once, after checking for the first time if an item exists
+     */
+    private function createShardedRedis(?\Closure $callback = null): RedisArray
+    {
+        $hosts = [sprintf('%s:%d', $this->getHost(), $this->getPort())];
+
+        return new class($hosts, $callback) extends RedisArray {
+            private ?\Closure $callback;
+
+            /**
+             * @param string[] $hosts
+             */
+            public function __construct(
+                array $hosts,
+                ?\Closure $callback
+            ) {
+                parent::__construct($hosts);
+
+                $this->callback = $callback;
+            }
+
+            /**
+             * @param mixed $key
+             * @param mixed ...$otherKeys
+             */
+            public function exists(
+                $key,
+                ...$otherKeys
+            ): int {
+                $result = (int)$this->__call('exists', [$key]);
+                if ($this->callback !== null) {
                     $callback = $this->callback;
                     $this->callback = null;
                     $callback();
