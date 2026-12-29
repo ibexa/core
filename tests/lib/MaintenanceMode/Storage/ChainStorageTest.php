@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace Ibexa\Tests\Core\MaintenanceMode\Storage;
 
+use DateTimeImmutable;
+use Ibexa\Core\MaintenanceMode\ClockInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\Storage\ChainStorage;
 use Ibexa\Core\MaintenanceMode\Storage\ReadableStorageInterface;
@@ -20,54 +22,84 @@ use RuntimeException;
  */
 final class ChainStorageTest extends TestCase
 {
-    public function testFirstStorageWithAFlagWins(): void
-    {
-        $file = new MaintenanceModeFlag([], null, null, null, MaintenanceModeFlag::SOURCE_FILE);
-        $setting = new MaintenanceModeFlag(['admin']);
+    private const NOW = '2026-12-20 12:00:00';
 
-        $chain = new ChainStorage(
-            [$this->createStorage(null), $this->createStorage($file), $this->createStorage($setting)],
-            $this->createStub(LoggerInterface::class)
-        );
+    /**
+     * @dataProvider provideFlagsInOrder
+     *
+     * @param array<MaintenanceModeFlag|null> $flags in order of precedence
+     */
+    public function testReturnsTheFirstFlagThatHasNotExpired(
+        array $flags,
+        ?int $expectedIndex
+    ): void {
+        $storages = array_map(fn (?MaintenanceModeFlag $flag): ReadableStorageInterface => $this->createStorage($flag), $flags);
 
-        self::assertSame($file, $chain->read());
+        $result = $this->createChain($storages)->read();
+
+        self::assertSame($expectedIndex !== null ? $flags[$expectedIndex] : null, $result);
     }
 
-    public function testReturnsNullWhenNothingIsStored(): void
+    /**
+     * @return iterable<string, array{array<MaintenanceModeFlag|null>, int|null}>
+     */
+    public function provideFlagsInOrder(): iterable
     {
-        $chain = new ChainStorage([$this->createStorage(null)], $this->createStub(LoggerInterface::class));
+        $active = new MaintenanceModeFlag(['admin']);
+        $file = new MaintenanceModeFlag([], null, null, null, MaintenanceModeFlag::SOURCE_FILE);
+        $scheduled = new MaintenanceModeFlag([], new DateTimeImmutable('2026-12-21'), null, null, MaintenanceModeFlag::SOURCE_FILE);
+        $expired = new MaintenanceModeFlag([], null, new DateTimeImmutable('2026-12-19'), null, MaintenanceModeFlag::SOURCE_FILE);
+        $otherExpired = new MaintenanceModeFlag([], null, new DateTimeImmutable('2026-12-18'));
 
-        self::assertNull($chain->read());
+        yield 'nothing stored' => [[null], null];
+        yield 'first storage with a flag wins' => [[null, $file, $active], 1];
+        yield 'scheduled flag wins over the next storage' => [[$scheduled, $active], 0];
+        yield 'expired flag does not hide the next storage' => [[$expired, $active], 1];
+        yield 'only expired flags: the first of them' => [[$expired, $otherExpired], 0];
     }
 
     public function testFailsOpenOnReadErrorsAndLogsThem(): void
     {
-        $failing = $this->createStub(ReadableStorageInterface::class);
-        $failing->method('read')->willThrowException(new RuntimeException('database is gone'));
-
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('warning')->with(self::stringContains('database is gone'));
 
-        $chain = new ChainStorage([$failing], $logger);
-
-        self::assertNull($chain->read());
+        self::assertNull($this->createChain([$this->createFailingStorage('database is gone')], $logger)->read());
     }
 
     public function testFallsThroughToTheNextStorageAfterAFailure(): void
     {
-        $failing = $this->createStub(ReadableStorageInterface::class);
-        $failing->method('read')->willThrowException(new RuntimeException('unreadable'));
         $flag = new MaintenanceModeFlag(['admin']);
 
-        $chain = new ChainStorage([$failing, $this->createStorage($flag)], $this->createStub(LoggerInterface::class));
+        $chain = $this->createChain([$this->createFailingStorage('unreadable'), $this->createStorage($flag)]);
 
         self::assertSame($flag, $chain->read());
+    }
+
+    /**
+     * @param ReadableStorageInterface[] $storages
+     */
+    private function createChain(
+        array $storages,
+        ?LoggerInterface $logger = null
+    ): ChainStorage {
+        $clock = $this->createStub(ClockInterface::class);
+        $clock->method('now')->willReturn(new DateTimeImmutable(self::NOW));
+
+        return new ChainStorage($storages, $logger ?? $this->createStub(LoggerInterface::class), $clock);
     }
 
     private function createStorage(?MaintenanceModeFlag $flag): ReadableStorageInterface
     {
         $storage = $this->createStub(ReadableStorageInterface::class);
         $storage->method('read')->willReturn($flag);
+
+        return $storage;
+    }
+
+    private function createFailingStorage(string $message): ReadableStorageInterface
+    {
+        $storage = $this->createStub(ReadableStorageInterface::class);
+        $storage->method('read')->willThrowException(new RuntimeException($message));
 
         return $storage;
     }

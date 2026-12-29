@@ -13,6 +13,9 @@ use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\Storage\LockFileStorage;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Symfony\Component\Filesystem\Exception\IOException;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * @covers \Ibexa\Core\MaintenanceMode\Storage\LockFileStorage
@@ -44,7 +47,22 @@ final class LockFileStorageTest extends TestCase
 
     public function testReadReturnsNullWithoutFile(): void
     {
-        self::assertNull((new LockFileStorage($this->path))->read());
+        self::assertNull($this->createStorage()->read());
+    }
+
+    public function testFailedWriteLeavesNoLockFileBehind(): void
+    {
+        $filesystem = $this->createStub(Filesystem::class);
+        $filesystem->method('dumpFile')->willThrowException(new IOException('No space left on device'));
+
+        try {
+            (new LockFileStorage($this->path, $filesystem))->write(new MaintenanceModeFlag(['admin']));
+            self::fail('Expected the write to fail.');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString($this->path, $e->getMessage());
+        }
+
+        self::assertFileDoesNotExist($this->path);
     }
 
     public function testBareTouchedFileMeansAllSiteAccesses(): void
@@ -52,7 +70,7 @@ final class LockFileStorageTest extends TestCase
         mkdir($this->directory . '/var', 0777, true);
         touch($this->path);
 
-        $flag = (new LockFileStorage($this->path))->read();
+        $flag = $this->createStorage()->read();
 
         self::assertNotNull($flag);
         self::assertTrue($flag->appliesToAll());
@@ -61,7 +79,7 @@ final class LockFileStorageTest extends TestCase
 
     public function testWriteCreatesMissingDirectoryAndReadReturnsTheFlag(): void
     {
-        $storage = new LockFileStorage($this->path);
+        $storage = $this->createStorage();
 
         $storage->write(new MaintenanceModeFlag(['admin'], null, new DateTimeImmutable('2030-01-01T00:00:00+00:00'), 'hash'));
         $flag = $storage->read();
@@ -74,7 +92,7 @@ final class LockFileStorageTest extends TestCase
 
     public function testDeleteRemovesTheFileAndToleratesMissingFile(): void
     {
-        $storage = new LockFileStorage($this->path);
+        $storage = $this->createStorage();
         $storage->write(new MaintenanceModeFlag());
 
         $storage->delete();
@@ -90,6 +108,11 @@ final class LockFileStorageTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        (new LockFileStorage($this->path))->read();
+        $this->createStorage()->read();
+    }
+
+    private function createStorage(): LockFileStorage
+    {
+        return new LockFileStorage($this->path, new Filesystem());
     }
 }
