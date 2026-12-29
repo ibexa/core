@@ -64,4 +64,6 @@ services:
             $fragmentPath: '%fragment.path%'
             $debug: '%kernel.debug%'
 
-    Ibexa\Bundle\Core\Command\MaintenanceModeCommand: ~
+    Ibexa\Bundle\Core\Command\MaintenanceModeCommand:
+        arguments:
+            $repositories: '%ibexa.repositories%'

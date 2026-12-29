@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Tests\Bundle\Core\Command;
 
 use DateTimeImmutable;
+use Ibexa\Bundle\Core\ApiLoader\RepositoryConfigurationProvider;
 use Ibexa\Bundle\Core\Command\MaintenanceModeCommand;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
@@ -136,7 +137,7 @@ final class MaintenanceModeCommandTest extends TestCase
 
     public function testSecretOptionDescriptionMentionsTheMinimumLength(): void
     {
-        $command = new MaintenanceModeCommand($this->createStub(MaintenanceModeServiceInterface::class));
+        $command = $this->createCommand($this->createStub(MaintenanceModeServiceInterface::class));
 
         self::assertStringContainsString(
             'at least ' . MaintenanceModeService::MIN_SECRET_LENGTH . ' characters',
@@ -244,9 +245,61 @@ final class MaintenanceModeCommandTest extends TestCase
         yield 'status with file' => [['action' => 'status', '--file' => true], '"status" action does not support: --file'];
     }
 
-    private function createTester(MaintenanceModeServiceInterface $service): CommandTester
+    /**
+     * @dataProvider provideRepositoryCounts
+     *
+     * @param array<string, mixed> $input
+     */
+    public function testNamesTheRepositoryAndWarnsWhenThereAreSeveral(
+        array $input,
+        int $repositoryCount,
+        bool $expectRepository,
+        bool $expectWarning
+    ): void {
+        $tester = $this->createTester(
+            $this->createServiceWithStatus(new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE)),
+            $repositoryCount
+        );
+
+        self::assertSame(Command::SUCCESS, $tester->execute($input));
+
+        $repository = self::stringContains('Setting service of repository "default"');
+        $warning = self::stringContains('several repositories');
+        self::assertThat($tester->getDisplay(), $expectRepository ? $repository : self::logicalNot($repository));
+        self::assertThat($tester->getDisplay(), $expectWarning ? $warning : self::logicalNot($warning));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, int, bool, bool}>
+     */
+    public function provideRepositoryCounts(): iterable
     {
-        return new CommandTester(new MaintenanceModeCommand($service));
+        yield 'enable, one repository' => [['action' => 'enable'], 1, true, false];
+        yield 'enable, several repositories' => [['action' => 'enable'], 2, true, true];
+        yield 'enable with lock file, several repositories' => [['action' => 'enable', '--file' => true], 2, false, false];
+        yield 'disable, several repositories' => [['action' => 'disable'], 2, true, true];
+        yield 'disable with lock file, several repositories' => [['action' => 'disable', '--file' => true], 2, false, false];
+    }
+
+    private function createTester(
+        MaintenanceModeServiceInterface $service,
+        int $repositoryCount = 1
+    ): CommandTester {
+        return new CommandTester($this->createCommand($service, $repositoryCount));
+    }
+
+    private function createCommand(
+        MaintenanceModeServiceInterface $service,
+        int $repositoryCount = 1
+    ): MaintenanceModeCommand {
+        $repositoryConfigurationProvider = $this->createStub(RepositoryConfigurationProvider::class);
+        $repositoryConfigurationProvider->method('getCurrentRepositoryAlias')->willReturn('default');
+
+        return new MaintenanceModeCommand(
+            $service,
+            $repositoryConfigurationProvider,
+            array_fill_keys(array_map(static fn (int $i): string => 'repository_' . $i, range(1, $repositoryCount)), [])
+        );
     }
 
     /**

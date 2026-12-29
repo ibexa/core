@@ -10,6 +10,7 @@ namespace Ibexa\Bundle\Core\Command;
 
 use DateTimeImmutable;
 use Exception;
+use Ibexa\Bundle\Core\ApiLoader\RepositoryConfigurationProvider;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
@@ -49,9 +50,21 @@ final class MaintenanceModeCommand extends Command
 
     private MaintenanceModeServiceInterface $maintenanceModeService;
 
-    public function __construct(MaintenanceModeServiceInterface $maintenanceModeService)
-    {
+    private RepositoryConfigurationProvider $repositoryConfigurationProvider;
+
+    private int $repositoryCount;
+
+    /**
+     * @param array<string, mixed> $repositories configured repositories, `ibexa.repositories`
+     */
+    public function __construct(
+        MaintenanceModeServiceInterface $maintenanceModeService,
+        RepositoryConfigurationProvider $repositoryConfigurationProvider,
+        array $repositories
+    ) {
         $this->maintenanceModeService = $maintenanceModeService;
+        $this->repositoryConfigurationProvider = $repositoryConfigurationProvider;
+        $this->repositoryCount = count($repositories);
 
         parent::__construct();
     }
@@ -192,6 +205,8 @@ final class MaintenanceModeCommand extends Command
         }
 
         if (!$options->useLockFile()) {
+            $this->describeRepository($io);
+
             $status = $this->maintenanceModeService->getStatus();
             if ($status->getFlag() !== null && $status->getFlag()->getSource() === MaintenanceModeFlag::SOURCE_FILE) {
                 $io->note(sprintf(
@@ -214,14 +229,45 @@ final class MaintenanceModeCommand extends Command
 
         $io->success('Maintenance mode disabled.');
 
+        if (!$useLockFile) {
+            $this->describeRepository($io);
+        }
+
         $status = $this->maintenanceModeService->getStatus();
         if ($status->getFlag() !== null) {
             $io->note(sprintf(
                 'Maintenance state is still stored in the %s (state: %s). Run "ibexa:maintenance-mode status" for details.',
-                $status->getFlag()->getSource() === MaintenanceModeFlag::SOURCE_FILE ? 'lock file' : 'Setting service',
+                $this->describeStorage($status->getFlag()),
                 $status->getState()
             ));
         }
+    }
+
+    /**
+     * The Setting service stores the state in the repository of the SiteAccess the command runs for.
+     */
+    private function describeRepository(SymfonyStyle $io): void
+    {
+        $io->writeln(sprintf(
+            'Stored in the Setting service of repository "%s".',
+            $this->repositoryConfigurationProvider->getCurrentRepositoryAlias()
+        ));
+
+        if ($this->repositoryCount > 1) {
+            $io->note('This project has several repositories, and only this one was changed. Run the command for each repository with --siteaccess=<a SiteAccess of that repository>, or use --file, which covers all of them.');
+        }
+    }
+
+    private function describeStorage(MaintenanceModeFlag $flag): string
+    {
+        if ($flag->getSource() === MaintenanceModeFlag::SOURCE_FILE) {
+            return 'lock file';
+        }
+
+        return sprintf(
+            'Setting service (repository "%s")',
+            $this->repositoryConfigurationProvider->getCurrentRepositoryAlias()
+        );
     }
 
     private function status(SymfonyStyle $io): void
@@ -236,7 +282,7 @@ final class MaintenanceModeCommand extends Command
 
         $io->writeln(sprintf('Maintenance mode is <info>%s</info>.', $status->getState()));
         $io->definitionList(
-            ['Stored in' => $flag->getSource() === MaintenanceModeFlag::SOURCE_FILE ? 'lock file' : 'Setting service'],
+            ['Stored in' => $this->describeStorage($flag)],
             ['Targets' => $flag->appliesToAll() ? 'all SiteAccesses' : implode(', ', $flag->getTargets())],
             ['From' => $flag->getFrom() !== null ? $flag->getFrom()->format(DATE_ATOM) : '-'],
             ['Until' => $flag->getUntil() !== null ? $flag->getUntil()->format(DATE_ATOM) : '-'],
