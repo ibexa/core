@@ -13,6 +13,7 @@ use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\SiteAccessGroup;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 /**
  * @covers \Ibexa\Core\MaintenanceMode\TargetResolver
@@ -35,6 +36,31 @@ final class TargetResolverTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    public function testAllTargetsNeedNoSiteAccessList(): void
+    {
+        $resolver = $this->createTargetResolverWithoutSiteAccessList();
+
+        $resolver->validate(null);
+
+        self::assertTrue($resolver->matches(null, new SiteAccess('site')));
+    }
+
+    /**
+     * B2: with Site Factory and the database down, named targets cannot be checked.
+     */
+    public function testNamedTargetsFailClearlyWithoutSiteAccessList(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Unable to list the SiteAccesses (Site Factory reads them from the database): Connection refused');
+
+        $this->createTargetResolverWithoutSiteAccessList()->validate(['site']);
+    }
+
+    public function testFindUnknown(): void
+    {
+        self::assertSame(['sitee', 'nope'], $this->resolver->findUnknown(['site', 'sitee', 'admin_group', 'nope']));
+    }
+
     public function testValidateRejectsUnknownTargets(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -46,11 +72,11 @@ final class TargetResolverTest extends TestCase
     /**
      * @dataProvider provideMatches
      *
-     * @param string[] $targets
+     * @param string[]|null $targets
      * @param string[] $groups
      */
     public function testMatches(
-        array $targets,
+        ?array $targets,
         string $siteAccessName,
         array $groups,
         bool $expected
@@ -62,11 +88,11 @@ final class TargetResolverTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string[], string, string[], bool}>
+     * @return iterable<string, array{string[]|null, string, string[], bool}>
      */
     public function provideMatches(): iterable
     {
-        yield 'no targets means all' => [[], 'site', ['site_group'], true];
+        yield 'null means all' => [null, 'site', ['site_group'], true];
         yield 'by name' => [['site'], 'site', ['site_group'], true];
         yield 'by group' => [['site_group'], 'site_fr', ['site_group'], true];
         yield 'other siteaccess' => [['admin'], 'site', ['site_group'], false];
@@ -76,22 +102,22 @@ final class TargetResolverTest extends TestCase
     /**
      * @dataProvider provideExpand
      *
-     * @param string[] $targets
+     * @param string[]|null $targets
      * @param string[] $expected
      */
     public function testExpand(
-        array $targets,
+        ?array $targets,
         array $expected
     ): void {
         self::assertSame($expected, $this->resolver->expand($targets));
     }
 
     /**
-     * @return iterable<string, array{string[], string[]}>
+     * @return iterable<string, array{string[]|null, string[]}>
      */
     public function provideExpand(): iterable
     {
-        yield 'all' => [[], ['site', 'site_fr', 'admin']];
+        yield 'all' => [null, ['site', 'site_fr', 'admin']];
         yield 'group' => [['site_group'], ['site', 'site_fr']];
         yield 'mixed without duplicates' => [['site_group', 'site', 'admin'], ['site', 'site_fr', 'admin']];
     }
