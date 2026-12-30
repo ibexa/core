@@ -19,17 +19,14 @@ use InvalidArgumentException;
  */
 final class MaintenanceModeFlag
 {
-    public const SOURCE_FILE = 'file';
-    public const SOURCE_SETTING = 'setting';
-
     public const STATE_ACTIVE = 'active';
     public const STATE_SCHEDULED = 'scheduled';
     public const STATE_EXPIRED = 'expired';
 
     private const ALL_TARGETS = '*';
 
-    /** @var string[] */
-    private array $targets;
+    /** @var string[]|null */
+    private ?array $targets;
 
     private ?DateTimeImmutable $from;
 
@@ -37,39 +34,45 @@ final class MaintenanceModeFlag
 
     private ?string $secretHash;
 
-    private string $source;
-
     /**
-     * @param string[] $targets SiteAccess and SiteAccess group names, an empty array means all SiteAccesses
+     * @param string[]|null $targets SiteAccess and SiteAccess group names, null means all SiteAccesses
+     *
+     * @throws InvalidArgumentException when $targets is an empty list or "until" is not later than "from"
      */
     public function __construct(
-        array $targets = [],
+        ?array $targets = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $until = null,
-        ?string $secretHash = null,
-        string $source = self::SOURCE_SETTING
+        ?string $secretHash = null
     ) {
-        $this->targets = array_values(array_unique($targets));
+        if ($targets === []) {
+            throw new InvalidArgumentException('Maintenance mode targets cannot be an empty list; use null for all SiteAccesses.');
+        }
+
+        if ($from !== null && $until !== null && $until <= $from) {
+            throw new InvalidArgumentException('The "until" date must be later than the "from" date.');
+        }
+
+        $this->targets = $targets !== null ? array_values(array_unique($targets)) : null;
         $this->from = $from;
         $this->until = $until;
         $this->secretHash = $secretHash;
-        $this->source = $source;
     }
 
     /**
+     * Reads the stored value. It is only ever written by toArray(), so anything else is rejected rather than guessed.
+     *
      * @param array<string, mixed> $data
      *
      * @throws InvalidArgumentException when the data cannot be interpreted
      */
-    public static function fromArray(
-        array $data,
-        string $source
-    ): self {
+    public static function fromArray(array $data): self
+    {
         $targets = $data['targets'] ?? self::ALL_TARGETS;
         if ($targets === self::ALL_TARGETS) {
-            $targets = [];
-        } elseif (!is_array($targets)) {
-            throw new InvalidArgumentException('Maintenance mode "targets" must be "*" or a list of names.');
+            $targets = null;
+        } elseif (!is_array($targets) || $targets === [] || !self::areNames($targets)) {
+            throw new InvalidArgumentException('Maintenance mode "targets" must be "*" or a non-empty list of names.');
         }
 
         $secretHash = $data['secret_hash'] ?? null;
@@ -78,31 +81,11 @@ final class MaintenanceModeFlag
         }
 
         return new self(
-            array_map('strval', $targets),
+            $targets !== null ? array_values($targets) : null,
             self::parseDate($data['from'] ?? null, 'from'),
             self::parseDate($data['until'] ?? null, 'until'),
-            $secretHash === '' ? null : $secretHash,
-            $source
+            $secretHash === '' ? null : $secretHash
         );
-    }
-
-    /**
-     * An empty lock file means: all SiteAccesses, no time window, no bypass secret.
-     *
-     * @throws InvalidArgumentException when the content is not empty and not valid JSON
-     */
-    public static function fromLockFileContents(string $contents): self
-    {
-        if (trim($contents) === '') {
-            return new self([], null, null, null, self::SOURCE_FILE);
-        }
-
-        $data = json_decode($contents, true);
-        if (!is_array($data)) {
-            throw new InvalidArgumentException('Maintenance lock file does not contain a valid JSON object.');
-        }
-
-        return self::fromArray($data, self::SOURCE_FILE);
     }
 
     /**
@@ -111,7 +94,7 @@ final class MaintenanceModeFlag
     public function toArray(): array
     {
         return [
-            'targets' => $this->targets === [] ? self::ALL_TARGETS : $this->targets,
+            'targets' => $this->targets ?? self::ALL_TARGETS,
             'from' => $this->from !== null ? $this->from->format(DATE_ATOM) : null,
             'until' => $this->until !== null ? $this->until->format(DATE_ATOM) : null,
             'secret_hash' => $this->secretHash,
@@ -119,16 +102,16 @@ final class MaintenanceModeFlag
     }
 
     /**
-     * @return string[] an empty array means all SiteAccesses
+     * @return string[]|null null means all SiteAccesses
      */
-    public function getTargets(): array
+    public function getTargets(): ?array
     {
         return $this->targets;
     }
 
     public function appliesToAll(): bool
     {
-        return $this->targets === [];
+        return $this->targets === null;
     }
 
     public function getFrom(): ?DateTimeImmutable
@@ -144,11 +127,6 @@ final class MaintenanceModeFlag
     public function getSecretHash(): ?string
     {
         return $this->secretHash;
-    }
-
-    public function getSource(): string
-    {
-        return $this->source;
     }
 
     /**
@@ -168,26 +146,47 @@ final class MaintenanceModeFlag
     }
 
     /**
-     * @param string[] $targets
+     * @param string[] $targets a non-empty list
      */
     public function withTargets(array $targets): self
     {
-        return new self($targets, $this->from, $this->until, $this->secretHash, $this->source);
+        return new self($targets, $this->from, $this->until, $this->secretHash);
     }
 
     /**
+     * @param array<mixed> $targets
+     */
+    private static function areNames(array $targets): bool
+    {
+        foreach ($targets as $target) {
+            if (!is_string($target) || trim($target) === '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Only absolute dates: a relative one ("tomorrow") would move with every request.
+     *
      * @param mixed $value
      */
     private static function parseDate(
         $value,
         string $key
     ): ?DateTimeImmutable {
-        if ($value === null || $value === '') {
+        if ($value === null) {
             return null;
         }
 
-        if (!is_string($value)) {
+        if (!is_string($value) || trim($value) === '') {
             throw new InvalidArgumentException(sprintf('Maintenance mode "%s" must be a date string.', $key));
+        }
+
+        $parsed = date_parse($value);
+        if (isset($parsed['relative'])) {
+            throw new InvalidArgumentException(sprintf('Maintenance mode "%s" must be an absolute date: %s', $key, $value));
         }
 
         try {
