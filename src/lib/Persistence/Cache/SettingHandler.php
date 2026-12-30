@@ -9,6 +9,8 @@ namespace Ibexa\Core\Persistence\Cache;
 
 use Ibexa\Contracts\Core\Persistence\Setting\Handler as SettingHandlerInterface;
 use Ibexa\Contracts\Core\Persistence\Setting\Setting;
+use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException as APINotFoundException;
+use Ibexa\Core\Base\Exceptions\NotFoundException;
 use Psr\Cache\CacheException;
 use Psr\Cache\InvalidArgumentException;
 
@@ -16,6 +18,21 @@ final class SettingHandler extends AbstractInMemoryPersistenceHandler implements
 {
     private const SETTING_IDENTIFIER = 'setting';
 
+    /**
+     * Cached for a setting that does not exist, like UrlAliasHandler and UrlWildcardHandler do, so that asking for
+     * a missing setting (e.g. maintenance mode while it is off) does not reach the database on every request.
+     */
+    private const NOT_FOUND = 0;
+
+    /**
+     * Short, as a request that misses the setting just before it is created can store "not found" after create()
+     * invalidated it: the new setting then shows up at the latest this many seconds later.
+     */
+    private const NOT_FOUND_TTL = 5;
+
+    /**
+     * @throws InvalidArgumentException&\Throwable
+     */
     public function create(
         string $group,
         string $identifier,
@@ -23,7 +40,12 @@ final class SettingHandler extends AbstractInMemoryPersistenceHandler implements
     ): Setting {
         $this->logger->logCall(__METHOD__, ['group' => $group, 'identifier' => $identifier]);
 
-        return $this->persistenceHandler->settingHandler()->create($group, $identifier, $serializedValue);
+        $setting = $this->persistenceHandler->settingHandler()->create($group, $identifier, $serializedValue);
+
+        // Drops a cached "not found".
+        $this->cache->invalidateTags([$this->getSettingTag($group, $identifier)]);
+
+        return $setting;
     }
 
     /**
@@ -52,11 +74,26 @@ final class SettingHandler extends AbstractInMemoryPersistenceHandler implements
     ): Setting {
         $cacheItem = $this->cache->getItem($this->getSettingTag($group, $identifier));
         if ($cacheItem->isHit()) {
-            return $cacheItem->get();
+            $setting = $cacheItem->get();
+            if ($setting === self::NOT_FOUND) {
+                throw new NotFoundException('Setting', ['group' => $group, 'identifier' => $identifier]);
+            }
+
+            return $setting;
         }
 
         $this->logger->logCall(__METHOD__, ['group' => $group, 'identifier' => $identifier]);
-        $setting = $this->persistenceHandler->settingHandler()->load($group, $identifier);
+
+        try {
+            $setting = $this->persistenceHandler->settingHandler()->load($group, $identifier);
+        } catch (APINotFoundException $e) {
+            $cacheItem->set(self::NOT_FOUND)
+                ->expiresAfter(self::NOT_FOUND_TTL)
+                ->tag([$this->getSettingTag($group, $identifier)]);
+            $this->cache->save($cacheItem);
+
+            throw $e;
+        }
 
         $cacheItem->set($setting);
         $cacheItem->tag([

@@ -8,6 +8,4 @@ services:
 
     Ibexa\Core\MaintenanceMode\ClockInterface: '@Ibexa\Core\MaintenanceMode\SystemClock'
 
-    Ibexa\Core\MaintenanceMode\Storage\SettingStorage:
-        arguments:
-            $cache: '@ibexa.cache_pool'
+    Ibexa\Core\MaintenanceMode\Storage\SettingStorage: ~
