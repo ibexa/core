@@ -9,6 +9,9 @@ namespace Ibexa\Tests\Core\Persistence\Cache;
 
 use Ibexa\Contracts\Core\Persistence\Setting\Handler as SettingHandler;
 use Ibexa\Contracts\Core\Persistence\Setting\Setting;
+use Ibexa\Contracts\Core\Repository\Exceptions\NotFoundException;
+use Ibexa\Core\Base\Exceptions\NotFoundException as NotFound;
+use Symfony\Component\Cache\CacheItem;
 
 /**
  * Test case for Persistence\Cache\SettingHandler.
@@ -32,9 +35,9 @@ class SettingHandlerTest extends AbstractCacheHandlerTest
             [
                 'create',
                 ['group_a1', 'identifier_b2', 'value_c3'],
+                [['setting', ['group_a1', 'identifier_b2'], true]],
                 null,
-                null,
-                null,
+                ['ibx-set-group_a1-identifier_b2'],
                 null,
                 new Setting(),
             ],
@@ -96,6 +99,66 @@ class SettingHandlerTest extends AbstractCacheHandlerTest
                 $object,
             ],
         ];
+    }
+
+    /**
+     * A missing setting is cached as "not found" for a short time, tagged so that create() drops it.
+     */
+    public function testLoadCachesNotFoundBriefly(): void
+    {
+        $this->cacheIdentifierGeneratorMock->method('generateTag')->willReturn('ibx-set-group_a1-identifier_b2');
+        $cacheItem = $this->createCacheItem('ibx-set-group_a1-identifier_b2', null, false);
+        $this->cacheMock->method('getItem')->willReturn($cacheItem);
+        $this->cacheMock->expects(self::once())->method('save')->with($cacheItem);
+
+        $innerHandler = $this->createMock(SettingHandler::class);
+        $innerHandler->method('load')->willThrowException(new NotFound('Setting', ['group' => 'group_a1', 'identifier' => 'identifier_b2']));
+        $this->persistenceHandlerMock->method('settingHandler')->willReturn($innerHandler);
+
+        try {
+            $this->persistenceCacheHandler->settingHandler()->load('group_a1', 'identifier_b2');
+            self::fail('Expected a NotFoundException.');
+        } catch (NotFoundException $e) {
+        }
+
+        self::assertSame(0, $cacheItem->get());
+        self::assertSame(['ibx-set-group_a1-identifier_b2' => 'ibx-set-group_a1-identifier_b2'], $this->getNewTags($cacheItem));
+        self::assertEqualsWithDelta(time() + 5, $this->getExpiry($cacheItem), 1);
+    }
+
+    public function testLoadThrowsNotFoundFromTheCacheWithoutReachingTheDatabase(): void
+    {
+        $this->cacheIdentifierGeneratorMock->method('generateTag')->willReturn('ibx-set-group_a1-identifier_b2');
+        $this->cacheMock->method('getItem')->willReturn($this->createCacheItem('ibx-set-group_a1-identifier_b2', 0, true));
+        $this->persistenceHandlerMock->expects(self::never())->method('settingHandler');
+
+        $this->expectException(NotFoundException::class);
+
+        $this->persistenceCacheHandler->settingHandler()->load('group_a1', 'identifier_b2');
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private function createCacheItem(
+        string $key,
+        $value,
+        bool $isHit
+    ): CacheItem {
+        return ($this->cacheItemsClosure)($key, $value, $isHit);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function getNewTags(CacheItem $cacheItem): array
+    {
+        return (fn (): array => $this->newMetadata[CacheItem::METADATA_TAGS] ?? [])->call($cacheItem);
+    }
+
+    private function getExpiry(CacheItem $cacheItem): ?float
+    {
+        return (fn (): ?float => $this->expiry)->call($cacheItem);
     }
 }
 
