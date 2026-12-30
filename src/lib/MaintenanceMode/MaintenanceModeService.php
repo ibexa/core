@@ -162,11 +162,11 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
                 ['exception' => $e]
             );
 
-            return new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_UNREADABLE, $e->getMessage());
+            return new MaintenanceModeStatus(null, MaintenanceModeState::UNREADABLE, $e->getMessage());
         }
 
         if ($flag === null) {
-            return new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE);
+            return new MaintenanceModeStatus(null, MaintenanceModeState::INACTIVE);
         }
 
         return new MaintenanceModeStatus($flag, $flag->getState($this->clock->now()));

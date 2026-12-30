@@ -41,7 +41,7 @@ interface MaintenanceModeServiceInterface
     public function disable(?array $targets = null): bool;
 
     /**
-     * Never throws on read failures: they show as MaintenanceModeStatus::STATE_UNREADABLE.
+     * Never throws on read failures: they show as MaintenanceModeState::UNREADABLE.
      */
     public function getStatus(): MaintenanceModeStatus;
 
