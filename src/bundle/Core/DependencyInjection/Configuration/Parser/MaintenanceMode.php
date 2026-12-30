@@ -15,7 +15,7 @@ use Symfony\Component\Config\Definition\Builder\NodeBuilder;
 
 /**
  * Configuration parser for maintenance mode. Whether maintenance mode is on is never configured here,
- * it is switched at runtime.
+ * it is switched at runtime with the `ibexa:maintenance-mode` command.
  *
  * Example configuration:
  * ```yaml
@@ -54,7 +54,7 @@ final class MaintenanceMode extends AbstractParser
     {
         $nodeBuilder
             ->arrayNode('maintenance_mode')
-                ->info('Maintenance mode settings.')
+                ->info('Maintenance mode settings. Switch it on and off with the ibexa:maintenance-mode command.')
                 ->children()
                     // A variable node for the same reason as excluded_paths: an inherited list must survive setting
                     // another key.

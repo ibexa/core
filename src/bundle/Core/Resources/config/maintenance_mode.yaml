@@ -44,3 +44,15 @@ services:
                 graphql: '@Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer'
             $fragmentPath: '%fragment.path%'
             $debug: '%kernel.debug%'
+
+    Ibexa\Bundle\Core\Command\MaintenanceMode\ChildProcessRunner:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+            $kernelEnvironment: '%kernel.environment%'
+            $debug: '%kernel.debug%'
+
+    Ibexa\Bundle\Core\Command\MaintenanceMode\ChildProcessRunnerInterface: '@Ibexa\Bundle\Core\Command\MaintenanceMode\ChildProcessRunner'
+
+    Ibexa\Bundle\Core\Command\MaintenanceModeCommand:
+        arguments:
+            $repositories: '%ibexa.repositories%'
