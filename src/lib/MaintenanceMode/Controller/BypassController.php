@@ -9,8 +9,8 @@ declare(strict_types=1);
 namespace Ibexa\Core\MaintenanceMode\Controller;
 
 use Ibexa\Core\MaintenanceMode\BypassTokenManager;
-use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeState;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -77,7 +77,7 @@ final class BypassController
         $status = $this->maintenanceModeService->getStatus();
         $flag = $status->getFlag();
         if ($flag === null
-            || !in_array($status->getState(), [MaintenanceModeFlag::STATE_ACTIVE, MaintenanceModeFlag::STATE_SCHEDULED], true)
+            || !in_array($status->getState(), [MaintenanceModeState::ACTIVE, MaintenanceModeState::SCHEDULED], true)
         ) {
             return null;
         }

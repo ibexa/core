@@ -12,6 +12,7 @@ use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\Controller\BypassController;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeState;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeStatus;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -128,7 +129,7 @@ final class BypassControllerTest extends TestCase
     {
         $hash = $this->tokenManager->hashToken('open-sesame');
 
-        $response = $this->createController(new MaintenanceModeFlag(['site'], null, null, $hash), MaintenanceModeFlag::STATE_SCHEDULED)(
+        $response = $this->createController(new MaintenanceModeFlag(['site'], null, null, $hash), MaintenanceModeState::SCHEDULED)(
             Request::create('/_maintenance/open-sesame'),
             'open-sesame'
         );
@@ -164,15 +165,15 @@ final class BypassControllerTest extends TestCase
     {
         $hash = (new BypassTokenManager('app-secret'))->hashToken('open-sesame');
 
-        yield 'wrong token' => [new MaintenanceModeFlag(null, null, null, $hash), 'guess', MaintenanceModeFlag::STATE_ACTIVE];
-        yield 'flag without secret' => [new MaintenanceModeFlag(), 'open-sesame', MaintenanceModeFlag::STATE_ACTIVE];
-        yield 'expired flag' => [new MaintenanceModeFlag(null, null, null, $hash), 'open-sesame', MaintenanceModeFlag::STATE_EXPIRED];
-        yield 'no flag at all' => [null, 'open-sesame', MaintenanceModeStatus::STATE_INACTIVE];
+        yield 'wrong token' => [new MaintenanceModeFlag(null, null, null, $hash), 'guess', MaintenanceModeState::ACTIVE];
+        yield 'flag without secret' => [new MaintenanceModeFlag(), 'open-sesame', MaintenanceModeState::ACTIVE];
+        yield 'expired flag' => [new MaintenanceModeFlag(null, null, null, $hash), 'open-sesame', MaintenanceModeState::EXPIRED];
+        yield 'no flag at all' => [null, 'open-sesame', MaintenanceModeState::INACTIVE];
     }
 
     private function createController(
         ?MaintenanceModeFlag $flag,
-        string $state = MaintenanceModeFlag::STATE_ACTIVE
+        string $state = MaintenanceModeState::ACTIVE
     ): BypassController {
         $service = $this->createStub(MaintenanceModeServiceInterface::class);
         $service->method('getStatus')->willReturn(new MaintenanceModeStatus($flag, $state));
