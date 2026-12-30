@@ -10,6 +10,7 @@ namespace Ibexa\Core\MaintenanceMode;
 
 use DateTimeImmutable;
 use Exception;
+use Ibexa\Contracts\Core\MaintenanceMode\MaintenanceWindow;
 use InvalidArgumentException;
 
 /**
@@ -136,6 +137,14 @@ final class MaintenanceModeFlag
         }
 
         return MaintenanceModeState::ACTIVE;
+    }
+
+    /**
+     * The public part of the flag, for listeners: everything but the secret hash.
+     */
+    public function toWindow(): MaintenanceWindow
+    {
+        return new MaintenanceWindow($this->targets, $this->from, $this->until);
     }
 
     /**

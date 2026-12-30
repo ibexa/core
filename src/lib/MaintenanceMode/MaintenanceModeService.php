@@ -9,8 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Core\MaintenanceMode;
 
 use DateTimeImmutable;
-use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeDisabledEvent;
-use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeEnabledEvent;
+use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeChangedEvent;
 use Ibexa\Core\MaintenanceMode\Storage\StorageInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use InvalidArgumentException;
@@ -63,18 +62,12 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
             null
         );
 
-        try {
-            $replaced = $this->storage->read();
-        } catch (Throwable $e) {
-            // Whatever was there is overwritten anyway.
-            $replaced = null;
-        }
+        // Whatever was there is overwritten anyway.
+        $replaced = $this->readIgnoringFailures();
 
         $this->storage->write($flag);
 
-        $this->eventDispatcher->dispatch(
-            new MaintenanceModeEnabledEvent($options->getTargets(), $from, $until, $options->shouldPurge())
-        );
+        $this->dispatchChanged($replaced, $flag, $options->shouldPurge());
 
         return $replaced;
     }
@@ -114,13 +107,7 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
 
         $this->targetResolver->validate($targets);
 
-        $changed = $targets === null ? $this->storage->delete() : $this->disableTargets($targets);
-
-        if ($changed) {
-            $this->eventDispatcher->dispatch(new MaintenanceModeDisabledEvent($targets, $this->getStatus()->isActive()));
-        }
-
-        return $changed;
+        return $targets === null ? $this->disableAll() : $this->disableTargets($targets);
     }
 
     public function getStatus(): MaintenanceModeStatus
@@ -156,6 +143,22 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
     }
 
     /**
+     * A value that cannot be read is removed too: it is read only for the event.
+     */
+    private function disableAll(): bool
+    {
+        $previous = $this->readIgnoringFailures();
+
+        if (!$this->storage->delete()) {
+            return false;
+        }
+
+        $this->dispatchChanged($previous, null, false);
+
+        return true;
+    }
+
+    /**
      * @param string[] $targets
      */
     private function disableTargets(array $targets): bool
@@ -187,11 +190,36 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         }
 
         if ($remaining === []) {
+            $narrowed = null;
             $this->storage->delete();
         } else {
-            $this->storage->write($flag->withTargets($remaining));
+            $narrowed = $flag->withTargets($remaining);
+            $this->storage->write($narrowed);
         }
 
+        $this->dispatchChanged($flag, $narrowed, false);
+
         return true;
+    }
+
+    private function readIgnoringFailures(): ?MaintenanceModeFlag
+    {
+        try {
+            return $this->storage->read();
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+
+    private function dispatchChanged(
+        ?MaintenanceModeFlag $previous,
+        ?MaintenanceModeFlag $current,
+        bool $purge
+    ): void {
+        $this->eventDispatcher->dispatch(new MaintenanceModeChangedEvent(
+            $previous !== null ? $previous->toWindow() : null,
+            $current !== null ? $current->toWindow() : null,
+            $purge
+        ));
     }
 }
