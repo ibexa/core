@@ -8,13 +8,13 @@ declare(strict_types=1);
 
 namespace Ibexa\Core\MaintenanceMode;
 
-use DateTimeImmutable;
 use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeChangedEvent;
 use Ibexa\Core\MaintenanceMode\Storage\StorageInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Throwable;
 
@@ -27,6 +27,8 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
 
     private TargetResolver $targetResolver;
 
+    private ValidatorInterface $validator;
+
     private ClockInterface $clock;
 
     private EventDispatcherInterface $eventDispatcher;
@@ -36,12 +38,14 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
     public function __construct(
         StorageInterface $storage,
         TargetResolver $targetResolver,
+        ValidatorInterface $validator,
         ClockInterface $clock,
         EventDispatcherInterface $eventDispatcher,
         LoggerInterface $logger
     ) {
         $this->storage = $storage;
         $this->targetResolver = $targetResolver;
+        $this->validator = $validator;
         $this->clock = $clock;
         $this->eventDispatcher = $eventDispatcher;
         $this->logger = $logger;
@@ -50,15 +54,12 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
     public function enable(MaintenanceModeOptions $options): ?MaintenanceModeFlag
     {
         $this->targetResolver->validate($options->getTargets());
-
-        $from = $options->getFrom();
-        $until = $options->getUntil();
-        self::assertValidWindow($from, $until, $options->shouldPurge(), $this->clock->now());
+        $this->assertValidOptions($options);
 
         $flag = new MaintenanceModeFlag(
             $options->getTargets(),
-            $from,
-            $until,
+            $options->getFrom(),
+            $options->getUntil(),
             null
         );
 
@@ -72,31 +73,19 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         return $replaced;
     }
 
-    /**
-     * Also used by the command before it starts a process per repository, so an invalid window fails once, up front.
-     *
-     * @throws InvalidArgumentException when the window is invalid
-     */
-    public static function assertValidWindow(
-        ?DateTimeImmutable $from,
-        ?DateTimeImmutable $until,
-        bool $purge,
-        DateTimeImmutable $now
-    ): void {
-        if ($from !== null && $until !== null && $until <= $from) {
-            throw new InvalidArgumentException('The "until" date must be later than the "from" date.');
+    public function assertValidOptions(MaintenanceModeOptions $options): void
+    {
+        $violations = $this->validator->validate($options);
+        if (count($violations) === 0) {
+            return;
         }
 
-        if ($until !== null && $until <= $now) {
-            throw new InvalidArgumentException('The "until" date must be in the future.');
+        $messages = [];
+        foreach ($violations as $violation) {
+            $messages[] = (string)$violation->getMessage();
         }
 
-        if ($purge && $from !== null && $from > $now) {
-            throw new InvalidArgumentException(
-                'Purging the HTTP cache cannot be combined with a future "from" date: '
-                . 'the cache would be purged before maintenance starts.'
-            );
-        }
+        throw new InvalidArgumentException(implode(' ', $messages));
     }
 
     public function disable(?array $targets = null): bool
