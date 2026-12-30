@@ -27,5 +27,3 @@ services:
     Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer: ~
 
     Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer: ~
-
-    Ibexa\Core\MaintenanceMode\RepositoryResolver: ~

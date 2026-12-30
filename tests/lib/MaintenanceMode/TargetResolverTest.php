@@ -61,6 +61,15 @@ final class TargetResolverTest extends TestCase
         self::assertSame(['sitee', 'nope'], $this->resolver->findUnknown(['site', 'sitee', 'admin_group', 'nope']));
     }
 
+    public function testGroupsTheSiteAccessesByRepository(): void
+    {
+        $resolver = $this->createTargetResolver(['admin' => 'b2b']);
+
+        self::assertSame(['default' => ['site', 'site_fr'], 'b2b' => ['admin']], $resolver->getSiteAccessNamesByRepository());
+        self::assertSame(['site', 'site_fr'], $resolver->getSiteAccessNamesOfCurrentRepository());
+        self::assertSame('default', $resolver->getCurrentRepositoryAlias());
+    }
+
     public function testValidateRejectsUnknownTargets(): void
     {
         $this->expectException(InvalidArgumentException::class);
