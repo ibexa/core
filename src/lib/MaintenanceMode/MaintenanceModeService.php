@@ -23,13 +23,12 @@ use Throwable;
  */
 final class MaintenanceModeService implements MaintenanceModeServiceInterface
 {
-    public const MIN_SECRET_LENGTH = 16;
-
     private StorageInterface $storage;
 
     private TargetResolver $targetResolver;
 
     private BypassTokenManager $bypassTokenManager;
+
     private ValidatorInterface $validator;
 
     private ClockInterface $clock;
@@ -62,9 +61,6 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         $this->assertValidOptions($options);
 
         $secret = $options->getSecret();
-        if ($secret !== null) {
-            self::assertValidSecret($secret);
-        }
 
         $flag = new MaintenanceModeFlag(
             $options->getTargets(),
@@ -96,23 +92,6 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         }
 
         throw new InvalidArgumentException(implode(' ', $messages));
-    }
-
-    /**
-     * @throws InvalidArgumentException when the secret is too short, or has a comma or surrounding whitespace, which
-     *                                  the bypass header could not carry
-     */
-    public static function assertValidSecret(string $secret): void
-    {
-        if (strlen($secret) < self::MIN_SECRET_LENGTH) {
-            throw new InvalidArgumentException(
-                sprintf('The bypass secret must be at least %d characters long.', self::MIN_SECRET_LENGTH)
-            );
-        }
-
-        if (trim($secret) !== $secret || strpos($secret, ',') !== false) {
-            throw new InvalidArgumentException('The bypass secret cannot contain commas or start or end with whitespace.');
-        }
     }
 
     public function disable(?array $targets = null): bool

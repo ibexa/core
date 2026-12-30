@@ -161,8 +161,9 @@ final class MaintenanceModeServiceTest extends TestCase
         ];
         yield 'all SiteAccesses, no secret' => [new MaintenanceModeOptions()];
         yield 'secret of the minimum length' => [
-            new MaintenanceModeOptions(null, null, null, str_repeat('a', MaintenanceModeService::MIN_SECRET_LENGTH)),
+            new MaintenanceModeOptions(null, null, null, str_repeat('a', MaintenanceModeOptions::MIN_SECRET_LENGTH)),
         ];
+        yield 'secret with an inner space' => [new MaintenanceModeOptions(null, null, null, 'open sesame please')];
         yield 'purge with a start in the past' => [
             new MaintenanceModeOptions(null, new DateTimeImmutable('2026-12-19'), null, null, true),
         ];
@@ -254,12 +255,13 @@ final class MaintenanceModeServiceTest extends TestCase
             'cannot be combined',
         ];
         yield 'secret too short' => [
-            new MaintenanceModeOptions(null, null, null, str_repeat('a', MaintenanceModeService::MIN_SECRET_LENGTH - 1)),
+            new MaintenanceModeOptions(null, null, null, str_repeat('a', MaintenanceModeOptions::MIN_SECRET_LENGTH - 1)),
             'at least 16 characters',
         ];
         yield 'empty secret' => [new MaintenanceModeOptions(null, null, null, ''), 'at least 16 characters'];
         yield 'secret with a comma' => [new MaintenanceModeOptions(null, null, null, 'open,sesame-please'), 'cannot contain commas'];
         yield 'secret with surrounding whitespace' => [new MaintenanceModeOptions(null, null, null, ' open-sesame-please'), 'whitespace'];
+        yield 'secret with trailing whitespace' => [new MaintenanceModeOptions(null, null, null, "open-sesame-please\n"), 'whitespace'];
     }
 
     /**
