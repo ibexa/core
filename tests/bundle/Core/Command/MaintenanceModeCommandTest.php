@@ -14,6 +14,7 @@ use Ibexa\Bundle\Core\Command\MaintenanceMode\ChildProcessResult;
 use Ibexa\Bundle\Core\Command\MaintenanceMode\ChildProcessRunnerInterface;
 use Ibexa\Bundle\Core\Command\MaintenanceModeCommand;
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
+use Ibexa\Core\MaintenanceMode\EnableResult;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
@@ -118,7 +119,9 @@ final class MaintenanceModeCommandTest extends TestCase
     public function testEnableSaysWhatItReplaced(): void
     {
         $service = $this->createServiceWithStatus(new MaintenanceModeStatus(null, MaintenanceModeState::INACTIVE));
-        $service->method('enable')->willReturn(new MaintenanceModeFlag(['admin'], null, new DateTimeImmutable('2030-01-01T04:00:00+00:00'), 'hash'));
+        $service->method('enable')->willReturn(
+            new EnableResult(new MaintenanceModeFlag(['admin'], null, new DateTimeImmutable('2030-01-01T04:00:00+00:00'), 'hash'), true)
+        );
 
         $tester = $this->createTester($service);
 
@@ -127,6 +130,19 @@ final class MaintenanceModeCommandTest extends TestCase
             'This replaced the maintenance previously stored: admin, from -, until 2030-01-01T04:00:00+00:00, bypass secret set.',
             $this->getDisplay($tester)
         );
+    }
+
+    public function testEnableSaysWhenNothingChanged(): void
+    {
+        $service = $this->createServiceWithStatus(new MaintenanceModeStatus(null, MaintenanceModeState::INACTIVE));
+        $service->method('enable')->willReturn(new EnableResult(new MaintenanceModeFlag(['site']), false));
+
+        $tester = $this->createTester($service);
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable', '--target' => ['site']]));
+        $display = $this->getDisplay($tester);
+        self::assertStringContainsString('Nothing changed: maintenance mode is already enabled with these settings.', $display);
+        self::assertStringNotContainsString('This replaced', $display);
     }
 
     /**
@@ -700,10 +716,10 @@ final class MaintenanceModeCommandTest extends TestCase
     {
         $service = $this->createMock(MaintenanceModeServiceInterface::class);
         $service->expects(self::once())->method('enable')->willReturnCallback(
-            static function (MaintenanceModeOptions $options) use (&$passedOptions): ?MaintenanceModeFlag {
+            static function (MaintenanceModeOptions $options) use (&$passedOptions): EnableResult {
                 $passedOptions = $options;
 
-                return null;
+                return new EnableResult(null, true);
             }
         );
 

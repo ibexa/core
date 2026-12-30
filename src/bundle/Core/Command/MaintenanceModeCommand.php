@@ -403,10 +403,16 @@ final class MaintenanceModeCommand extends Command
         SymfonyStyle $io,
         array $request
     ): void {
-        $replaced = $this->maintenanceModeService->enable($this->createOptions($request));
+        $result = $this->maintenanceModeService->enable($this->createOptions($request));
+        if (!$result->isChanged()) {
+            $io->success('Nothing changed: maintenance mode is already enabled with these settings.');
+
+            return;
+        }
 
         $io->success('Maintenance mode enabled.');
 
+        $replaced = $result->getReplaced();
         if ($replaced !== null) {
             $io->note(sprintf('This replaced the maintenance previously stored: %s.', $this->describeFlag($replaced)));
         }
