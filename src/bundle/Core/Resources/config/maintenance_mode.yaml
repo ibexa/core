@@ -19,5 +19,3 @@ services:
     Ibexa\Core\MaintenanceMode\MaintenanceModeService: ~
 
     Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface: '@Ibexa\Core\MaintenanceMode\MaintenanceModeService'
-
-    Ibexa\Core\MaintenanceMode\RepositoryResolver: ~
