@@ -12,6 +12,7 @@ use DateTimeImmutable;
 use Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber;
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
 use Ibexa\Core\IO\IOConfigProvider;
+use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\ClockInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
@@ -35,19 +36,24 @@ use Symfony\Component\HttpKernel\KernelEvents;
 final class MaintenanceModeSubscriberTest extends TestCase
 {
     private const NOW = '2026-12-20 12:00:00';
+    private const TOKEN = 'open-sesame';
 
     /** @var array<string, mixed> */
     private array $config;
 
     private ?MaintenanceModeFlag $flag;
 
+    private BypassTokenManager $tokenManager;
+
     private bool $debug;
 
     protected function setUp(): void
     {
         $this->debug = true;
-        $this->flag = new MaintenanceModeFlag();
+        $this->tokenManager = new BypassTokenManager('app-secret');
+        $this->flag = new MaintenanceModeFlag(null, null, null, $this->tokenManager->hashToken(self::TOKEN));
         $this->config = [
+            'maintenance_mode.allowed_ips' => [],
             'maintenance_mode.retry_after' => 3600,
             'maintenance_mode.show_end_date' => false,
             'maintenance_mode.template' => 'maintenance.twig',
@@ -122,6 +128,7 @@ final class MaintenanceModeSubscriberTest extends TestCase
         ];
         yield 'graphql' => ['/graphql', [], [], 'application/json', '"errors"'];
         yield 'url alias starting like the web debug toolbar' => ['/_wdtfoo', [], [], 'text/html', 'web page for site'];
+        yield 'url alias below the bypass route' => ['/_maintenance/a/b', [], [], 'text/html', 'web page for site'];
     }
 
     /**
@@ -160,11 +167,17 @@ final class MaintenanceModeSubscriberTest extends TestCase
      * @dataProvider provideRequestsLeftAlone
      *
      * @param array<string, mixed> $attributes
+     * @param array<string, string> $server
+     * @param array<string, string> $headers
+     * @param array<string, string> $cookies
      * @param array<string, mixed> $configOverrides
      */
     public function testLeavesRequestAlone(
         string $uri,
         array $attributes = [],
+        array $server = [],
+        array $headers = [],
+        array $cookies = [],
         array $configOverrides = [],
         bool $maintenanceActive = true
     ): void {
@@ -173,7 +186,10 @@ final class MaintenanceModeSubscriberTest extends TestCase
             $this->flag = null;
         }
 
-        self::assertNull($this->handle($this->createRequest($uri, $attributes))->getResponse());
+        $request = $this->createRequest($uri, $attributes, $server, $cookies);
+        $request->headers->add($headers);
+
+        self::assertNull($this->handle($request)->getResponse());
     }
 
     /**
@@ -181,18 +197,22 @@ final class MaintenanceModeSubscriberTest extends TestCase
      */
     public function provideRequestsLeftAlone(): iterable
     {
-        yield 'maintenance not active' => ['/products', [], [], false];
+        yield 'maintenance not active' => ['/products', [], [], [], [], [], false];
         yield 'profiler' => ['/_profiler/abc'];
         yield 'web debug toolbar' => ['/_wdt/abc'];
+        yield 'bypass route' => ['/_maintenance/' . self::TOKEN];
+        yield 'bypass route behind siteaccess prefix' => ['/site/_maintenance/x', ['semanticPathinfo' => '/_maintenance/x']];
         yield 'excluded path' => ['/health/live'];
         yield 'user context hash' => ['/_fos_user_context_hash'];
         yield 'user context hash behind siteaccess prefix' => ['/site/_fos_user_context_hash', ['semanticPathinfo' => '/_fos_user_context_hash']];
         yield 'invalidate token' => ['/_ibexa_http_invalidatetoken'];
         yield 'invalidate token behind siteaccess prefix' => ['/site/_ibexa_http_invalidatetoken', ['semanticPathinfo' => '/_ibexa_http_invalidatetoken']];
         yield 'repository binary file' => ['/var/site/storage/images/1/logo.png'];
-        yield 'rest not blocked' => ['/api', ['is_rest_request' => true], ['maintenance_mode.block_rest' => false]];
-        yield 'rest by path not blocked' => ['/api/ibexa/v3/products', [], ['maintenance_mode.block_rest' => false]];
-        yield 'graphql not blocked' => ['/graphql', [], ['maintenance_mode.block_graphql' => false]];
+        yield 'allowed ip' => ['/products', [], ['REMOTE_ADDR' => '203.0.113.7'], [], [], ['maintenance_mode.allowed_ips' => ['203.0.113.0/24']]];
+        yield 'bypass header' => ['/products', [], [], [BypassTokenManager::HEADER_NAME => self::TOKEN]];
+        yield 'rest not blocked' => ['/api', ['is_rest_request' => true], [], [], [], ['maintenance_mode.block_rest' => false]];
+        yield 'rest by path not blocked' => ['/api/ibexa/v3/products', [], [], [], [], ['maintenance_mode.block_rest' => false]];
+        yield 'graphql not blocked' => ['/graphql', [], [], [], [], ['maintenance_mode.block_graphql' => false]];
     }
 
     /**
@@ -239,6 +259,46 @@ final class MaintenanceModeSubscriberTest extends TestCase
         yield 'fragment behind siteaccess prefix' => ['/site/_fragment', ['semanticPathinfo' => '/_fragment']];
     }
 
+    public function testLeavesRequestWithValidBypassCookieAlone(): void
+    {
+        $hash = $this->tokenManager->hashToken(self::TOKEN);
+        $cookie = $this->tokenManager->createCookieValue($hash);
+        $this->flag = new MaintenanceModeFlag(null, null, null, $hash);
+
+        $request = $this->createRequest('/products', [], [], [$this->tokenManager->getCookieName($hash) => $cookie]);
+
+        self::assertNull($this->handle($request)->getResponse());
+    }
+
+    /**
+     * @dataProvider provideInvalidBypasses
+     *
+     * @param array<string, string> $headers
+     * @param array<string, string> $cookies
+     */
+    public function testInvalidBypassIsNotHonoured(
+        array $headers,
+        array $cookies
+    ): void {
+        $request = $this->createRequest('/products', [], [], $cookies);
+        $request->headers->add($headers);
+
+        self::assertNotNull($this->handle($request)->getResponse());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, array<string, string>}>
+     */
+    public function provideInvalidBypasses(): iterable
+    {
+        yield 'wrong header token' => [[BypassTokenManager::HEADER_NAME => 'guess'], []];
+        $tokenManager = new BypassTokenManager('app-secret');
+        $hash = $tokenManager->hashToken(self::TOKEN);
+
+        yield 'forged cookie' => [[], [$tokenManager->getCookieName($hash) => 'forged']];
+        yield 'valid cookie value under another name' => [[], ['ibexa-maintenance-bypass-0000000000000000' => $tokenManager->createCookieValue($hash)]];
+    }
+
     /**
      * @dataProvider provideLookalikePaths
      */
@@ -258,9 +318,31 @@ final class MaintenanceModeSubscriberTest extends TestCase
         yield 'token nested' => ['/news/_ibexa_http_invalidatetoken'];
     }
 
-    public function testMaintenanceResponseIsNotStoredBySharedCaches(): void
+    public function testBypassHeaderIsIgnoredWhenNoSecretIsStored(): void
     {
-        $response = $this->respond($this->createRequest('/products'));
+        $this->flag = new MaintenanceModeFlag();
+
+        $request = $this->createRequest('/products');
+        $request->headers->set(BypassTokenManager::HEADER_NAME, self::TOKEN);
+
+        self::assertNotNull($this->handle($request)->getResponse());
+    }
+
+    /**
+     * @dataProvider provideRequestsWithNoStoreResponse
+     *
+     * @param array<string, string> $server
+     * @param array<string, string> $headers
+     * @param array<string, string> $cookies
+     */
+    public function testResponseIsNotStoredBySharedCaches(
+        array $server,
+        array $headers,
+        array $cookies
+    ): void {
+        $this->config['maintenance_mode.allowed_ips'] = ['203.0.113.0/24'];
+
+        $response = $this->respond($this->createBypassingRequest('/products', $server, $headers, $cookies));
 
         $cacheControl = (string)$response->headers->get('Cache-Control');
         self::assertStringContainsString('no-store', $cacheControl);
@@ -269,9 +351,28 @@ final class MaintenanceModeSubscriberTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{array<string, string>, array<string, string>, array<string, string>}>
+     */
+    public function provideRequestsWithNoStoreResponse(): iterable
+    {
+        $tokenManager = new BypassTokenManager('app-secret');
+
+        yield 'maintenance response' => [[], [], []];
+        yield 'allowed ip' => [['REMOTE_ADDR' => '203.0.113.7'], [], []];
+        yield 'header' => [[], [BypassTokenManager::HEADER_NAME => self::TOKEN], []];
+        yield 'cookie' => [
+            [],
+            [],
+            [
+                $tokenManager->getCookieName($tokenManager->hashToken(self::TOKEN)) => $tokenManager->createCookieValue($tokenManager->hashToken(self::TOKEN)),
+            ],
+        ];
+    }
+
+    /**
      * @dataProvider provideResponsesLeftAlone
      */
-    public function testResponseIsLeftAloneWhenThereIsNoMaintenanceResponse(
+    public function testResponseIsLeftAloneWhenTheBypassDidNotApply(
         string $uri,
         bool $maintenanceActive,
         int $responseRequestType
@@ -280,9 +381,11 @@ final class MaintenanceModeSubscriberTest extends TestCase
             $this->flag = null;
         }
 
+        $request = $this->createBypassingRequest($uri, [], [BypassTokenManager::HEADER_NAME => self::TOKEN], []);
+
         self::assertSame(
             'public, s-maxage=600',
-            $this->respond($this->createRequest($uri), $responseRequestType)->headers->get('Cache-Control')
+            $this->respond($request, $responseRequestType)->headers->get('Cache-Control')
         );
     }
 
@@ -355,6 +458,23 @@ final class MaintenanceModeSubscriberTest extends TestCase
         return $event->getResponse();
     }
 
+    /**
+     * @param array<string, string> $server
+     * @param array<string, string> $headers
+     * @param array<string, string> $cookies
+     */
+    private function createBypassingRequest(
+        string $uri,
+        array $server,
+        array $headers,
+        array $cookies
+    ): Request {
+        $request = $this->createRequest($uri, [], $server, $cookies);
+        $request->headers->add($headers);
+
+        return $request;
+    }
+
     private function handle(Request $request): RequestEvent
     {
         $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST);
@@ -366,13 +486,15 @@ final class MaintenanceModeSubscriberTest extends TestCase
     /**
      * @param array<string, mixed> $attributes
      * @param array<string, string> $server
+     * @param array<string, string> $cookies
      */
     private function createRequest(
         string $uri,
         array $attributes = [],
-        array $server = []
+        array $server = [],
+        array $cookies = []
     ): Request {
-        $request = Request::create($uri, 'GET', [], [], [], $server);
+        $request = Request::create($uri, 'GET', [], $cookies, [], $server);
         $request->attributes->add($attributes);
         $request->attributes->set('siteaccess', new SiteAccess('site'));
 
@@ -414,6 +536,7 @@ final class MaintenanceModeSubscriberTest extends TestCase
             $service,
             $configResolver,
             new RequestTypeResolver(),
+            $this->tokenManager,
             $clock,
             [
                 RequestTypeResolver::TYPE_WEB => $webRenderer,

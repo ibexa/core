@@ -11,6 +11,7 @@ namespace Ibexa\Tests\Integration\Core\MaintenanceMode;
 use DateTimeImmutable;
 use Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber;
 use Ibexa\Contracts\Test\Core\IbexaKernelTestCase;
+use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
@@ -30,6 +31,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  */
 final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
 {
+    private const TOKEN = 'open-sesame-please';
+
     protected function setUp(): void
     {
         $this->getIbexaTestCore();
@@ -132,25 +135,68 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
     }
 
     /**
+     * @dataProvider provideBypassHeaders
+     */
+    public function testBypassHeaderLetsOnlyTheValidTokenThrough(
+        string $token,
+        bool $expectLetThrough
+    ): void {
+        $this->enable(new MaintenanceModeOptions(null, null, null, self::TOKEN));
+        $request = $this->createRequest('/products');
+        $request->headers->set(BypassTokenManager::HEADER_NAME, $token);
+
+        self::assertSame($expectLetThrough, $this->handle($request) === null);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public function provideBypassHeaders(): iterable
+    {
+        yield 'valid token' => [self::TOKEN, true];
+        yield 'invalid token' => ['guess', false];
+    }
+
+    public function testBypassedResponseIsNotStoredBySharedCaches(): void
+    {
+        $this->enable(new MaintenanceModeOptions(null, null, null, self::TOKEN));
+        $request = $this->createRequest('/products');
+        $request->headers->set(BypassTokenManager::HEADER_NAME, self::TOKEN);
+
+        $response = $this->respond($request);
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
+    }
+
+    /**
      * @dataProvider provideRequestsLetThrough
      */
     public function testRequestIsLetThrough(
         MaintenanceModeOptions $options,
-        string $uri
+        string $uri,
+        bool $withBypassCookie
     ): void {
         $this->enable($options);
 
-        self::assertNull($this->handle($this->createRequest($uri)));
+        $request = $this->createRequest($uri);
+        if ($withBypassCookie) {
+            $hash = $this->getTokenManager()->hashToken(self::TOKEN);
+            $request->cookies->set($this->getTokenManager()->getCookieName($hash), $this->getTokenManager()->createCookieValue($hash));
+        }
+
+        self::assertNull($this->handle($request));
     }
 
     /**
-     * @return iterable<string, array{MaintenanceModeOptions, string}>
+     * @return iterable<string, array{MaintenanceModeOptions, string, bool}>
      */
     public function provideRequestsLetThrough(): iterable
     {
-        yield 'excluded path' => [new MaintenanceModeOptions(), '/_fos_user_context_hash'];
-        yield 'scheduled maintenance' => [new MaintenanceModeOptions(null, new DateTimeImmutable('+1 day')), '/products'];
-        yield 'other SiteAccess' => [new MaintenanceModeOptions(['ger']), '/products'];
+        yield 'valid bypass cookie' => [new MaintenanceModeOptions(null, null, null, self::TOKEN), '/products', true];
+        yield 'excluded path' => [new MaintenanceModeOptions(null, null, null, self::TOKEN), '/_maintenance/' . self::TOKEN, false];
+        yield 'scheduled maintenance' => [new MaintenanceModeOptions(null, new DateTimeImmutable('+1 day')), '/products', false];
+        yield 'other SiteAccess' => [new MaintenanceModeOptions(['ger']), '/products', false];
     }
 
     /**
@@ -203,5 +249,10 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
     private function getMaintenanceModeService(): MaintenanceModeServiceInterface
     {
         return $this->getIbexaTestCore()->getServiceByClassName(MaintenanceModeServiceInterface::class);
+    }
+
+    private function getTokenManager(): BypassTokenManager
+    {
+        return $this->getIbexaTestCore()->getServiceByClassName(BypassTokenManager::class);
     }
 }

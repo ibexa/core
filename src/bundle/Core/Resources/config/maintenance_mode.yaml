@@ -10,6 +10,10 @@ services:
 
     Ibexa\Core\MaintenanceMode\TargetResolver: ~
 
+    Ibexa\Core\MaintenanceMode\BypassTokenManager:
+        arguments:
+            $secret: '%kernel.secret%'
+
     Ibexa\Core\MaintenanceMode\Validator\ValidMaintenanceWindowValidator: ~
 
     Ibexa\Core\MaintenanceMode\RequestTypeResolver: ~
@@ -27,6 +31,10 @@ services:
     Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer: ~
 
     Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer: ~
+
+    Ibexa\Core\MaintenanceMode\Controller\BypassController:
+        tags:
+            - controller.service_arguments
 
     Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber:
         arguments:

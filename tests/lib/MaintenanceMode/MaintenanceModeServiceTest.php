@@ -10,6 +10,7 @@ namespace Ibexa\Tests\Core\MaintenanceMode;
 
 use DateTimeImmutable;
 use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeChangedEvent;
+use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\ClockInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
@@ -132,10 +133,12 @@ final class MaintenanceModeServiceTest extends TestCase
         $this->createService()->enable($options);
 
         $written = $this->storage->getFlag();
+        $secret = $options->getSecret();
         self::assertNotNull($written);
         self::assertSame($options->getTargets(), $written->getTargets());
         self::assertEquals($options->getFrom(), $written->getFrom());
         self::assertEquals($options->getUntil(), $written->getUntil());
+        self::assertSame($secret !== null ? $this->createTokenManager()->hashToken($secret) : null, $written->getSecretHash());
 
         self::assertCount(1, $this->dispatchedEvents);
         $event = $this->dispatchedEvents[0];
@@ -153,12 +156,16 @@ final class MaintenanceModeServiceTest extends TestCase
      */
     public function provideValidEnableOptions(): iterable
     {
-        yield 'target, end and purge' => [
-            new MaintenanceModeOptions(['admin'], null, new DateTimeImmutable('2026-12-20 14:00:00'), true),
+        yield 'target, end, secret and purge' => [
+            new MaintenanceModeOptions(['admin'], null, new DateTimeImmutable('2026-12-20 14:00:00'), 'open-sesame-please', true),
         ];
-        yield 'all SiteAccesses' => [new MaintenanceModeOptions()];
+        yield 'all SiteAccesses, no secret' => [new MaintenanceModeOptions()];
+        yield 'secret of the minimum length' => [
+            new MaintenanceModeOptions(null, null, null, str_repeat('a', MaintenanceModeOptions::MIN_SECRET_LENGTH)),
+        ];
+        yield 'secret with an inner space' => [new MaintenanceModeOptions(null, null, null, 'open sesame please')];
         yield 'purge with a start in the past' => [
-            new MaintenanceModeOptions(null, new DateTimeImmutable('2026-12-19'), null, true),
+            new MaintenanceModeOptions(null, new DateTimeImmutable('2026-12-19'), null, null, true),
         ];
     }
 
@@ -230,7 +237,11 @@ final class MaintenanceModeServiceTest extends TestCase
             new MaintenanceModeOptions(null, null, new DateTimeImmutable('2026-12-20 15:00:00+01:00')),
             false,
         ];
-        yield 'same maintenance with a purge' => [new MaintenanceModeFlag(), new MaintenanceModeOptions(null, null, null, true), true];
+        yield 'same maintenance with a purge' => [new MaintenanceModeFlag(), new MaintenanceModeOptions(null, null, null, null, true), true];
+        $secretHash = $this->createTokenManager()->hashToken('open-sesame-please');
+        yield 'same secret' => [new MaintenanceModeFlag(null, null, null, $secretHash), new MaintenanceModeOptions(null, null, null, 'open-sesame-please'), false];
+        yield 'other secret' => [new MaintenanceModeFlag(null, null, null, $secretHash), new MaintenanceModeOptions(null, null, null, 'another-secret-please'), true];
+        yield 'secret removed' => [new MaintenanceModeFlag(null, null, null, $secretHash), new MaintenanceModeOptions(), true];
         yield 'other end' => [new MaintenanceModeFlag(null, null, $until), new MaintenanceModeOptions(null, null, $until->modify('+1 hour')), true];
         yield 'other targets' => [new MaintenanceModeFlag(['site']), new MaintenanceModeOptions(['admin']), true];
     }
@@ -284,9 +295,17 @@ final class MaintenanceModeServiceTest extends TestCase
         ];
         yield 'until in the past' => [new MaintenanceModeOptions(null, null, new DateTimeImmutable('2026-12-19')), 'in the future'];
         yield 'purge with future from' => [
-            new MaintenanceModeOptions(null, new DateTimeImmutable('2026-12-21'), null, true),
+            new MaintenanceModeOptions(null, new DateTimeImmutable('2026-12-21'), null, null, true),
             'cannot be combined',
         ];
+        yield 'secret too short' => [
+            new MaintenanceModeOptions(null, null, null, str_repeat('a', MaintenanceModeOptions::MIN_SECRET_LENGTH - 1)),
+            'at least 16 characters',
+        ];
+        yield 'empty secret' => [new MaintenanceModeOptions(null, null, null, ''), 'at least 16 characters'];
+        yield 'secret with a comma' => [new MaintenanceModeOptions(null, null, null, 'open,sesame-please'), 'cannot contain commas'];
+        yield 'secret with surrounding whitespace' => [new MaintenanceModeOptions(null, null, null, ' open-sesame-please'), 'whitespace'];
+        yield 'secret with trailing whitespace' => [new MaintenanceModeOptions(null, null, null, "open-sesame-please\n"), 'whitespace'];
     }
 
     /**
@@ -426,11 +445,17 @@ final class MaintenanceModeServiceTest extends TestCase
         return new MaintenanceModeService(
             $this->storage,
             $targetResolver ?? $this->createTargetResolver(),
+            $this->createTokenManager(),
             self::createValidator($clock),
             $clock,
             $dispatcher,
             $logger ?? new NullLogger()
         );
+    }
+
+    private function createTokenManager(): BypassTokenManager
+    {
+        return new BypassTokenManager('secret');
     }
 
     private function createSiteAccess(

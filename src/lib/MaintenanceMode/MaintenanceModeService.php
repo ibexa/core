@@ -27,6 +27,8 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
 
     private TargetResolver $targetResolver;
 
+    private BypassTokenManager $bypassTokenManager;
+
     private ValidatorInterface $validator;
 
     private ClockInterface $clock;
@@ -38,6 +40,7 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
     public function __construct(
         StorageInterface $storage,
         TargetResolver $targetResolver,
+        BypassTokenManager $bypassTokenManager,
         ValidatorInterface $validator,
         ClockInterface $clock,
         EventDispatcherInterface $eventDispatcher,
@@ -45,6 +48,7 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
     ) {
         $this->storage = $storage;
         $this->targetResolver = $targetResolver;
+        $this->bypassTokenManager = $bypassTokenManager;
         $this->validator = $validator;
         $this->clock = $clock;
         $this->eventDispatcher = $eventDispatcher;
@@ -56,11 +60,13 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         $this->targetResolver->validate($options->getTargets());
         $this->assertValidOptions($options);
 
+        $secret = $options->getSecret();
+
         $flag = new MaintenanceModeFlag(
             $options->getTargets(),
             $options->getFrom(),
             $options->getUntil(),
-            null
+            $secret !== null ? $this->bypassTokenManager->hashToken($secret) : null
         );
 
         // Whatever was there is overwritten anyway.

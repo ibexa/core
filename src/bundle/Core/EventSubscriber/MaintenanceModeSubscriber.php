@@ -12,7 +12,9 @@ use DateTimeImmutable;
 use Ibexa\Bundle\IO\EventListener\StreamFileListener;
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
 use Ibexa\Core\IO\IOConfigProvider;
+use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\ClockInterface;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MaintenanceMode\PathHelper;
 use Ibexa\Core\MaintenanceMode\RequestTypeResolver;
@@ -20,6 +22,7 @@ use Ibexa\Core\MaintenanceMode\Response\ResponseParameters;
 use Ibexa\Core\MaintenanceMode\Response\ResponseRendererInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -45,17 +48,18 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
     private const NO_STORE_ATTRIBUTE = '_ibexa_maintenance_no_store';
 
     /**
-     * Requested by Varnish itself (user context hash and invalidate token), which aborts on a 5xx.
+     * Anchored at both ends, so a URL alias such as "/_maintenance/a/b" stays in maintenance.
+     * The last two are requested by Varnish itself (user context hash and invalidate token), which aborts on a 5xx.
      * The hash is computed from the repository, so with the database down cached pages get a 5xx from Varnish anyway.
      */
     private const BUILT_IN_EXCLUDED_PATHS = [
+        '^/_maintenance/[^/]+$',
         '^/_fos_user_context_hash$',
         '^/_ibexa_http_invalidatetoken$',
     ];
 
     /**
      * Only in debug mode: in production these routes do not exist, and the request would reach the router.
-     * Anchored, so a URL alias such as "/_wdtfoo" stays in maintenance.
      */
     private const DEBUG_EXCLUDED_PATHS = [
         '^/_(profiler|wdt)(/|$)',
@@ -66,6 +70,8 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
     private ConfigResolverInterface $configResolver;
 
     private RequestTypeResolver $requestTypeResolver;
+
+    private BypassTokenManager $bypassTokenManager;
 
     private ClockInterface $clock;
 
@@ -86,6 +92,7 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         MaintenanceModeServiceInterface $maintenanceModeService,
         ConfigResolverInterface $configResolver,
         RequestTypeResolver $requestTypeResolver,
+        BypassTokenManager $bypassTokenManager,
         ClockInterface $clock,
         array $renderers,
         IOConfigProvider $ioConfigProvider,
@@ -95,6 +102,7 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         $this->maintenanceModeService = $maintenanceModeService;
         $this->configResolver = $configResolver;
         $this->requestTypeResolver = $requestTypeResolver;
+        $this->bypassTokenManager = $bypassTokenManager;
         $this->clock = $clock;
         $this->renderers = $renderers;
         $this->ioConfigProvider = $ioConfigProvider;
@@ -137,6 +145,12 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
             return;
         }
 
+        if ($this->isBypassed($request, $flag, $this->getParameter('allowed_ips', $scope))) {
+            $request->attributes->set(self::NO_STORE_ATTRIBUTE, true);
+
+            return;
+        }
+
         if ($this->isFragmentRequest($request)) {
             // ESI and hinclude fragments are embedded into pages still served from a cache: an empty fragment leaves
             // the page intact, while the maintenance page would be nested into it, or would fail the page in AppCache.
@@ -175,7 +189,7 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * Keeps a shared cache from storing the maintenance response.
+     * Keeps a shared cache from storing the maintenance response, or a page that was only served because of the bypass.
      */
     public function onKernelResponse(ResponseEvent $event): void
     {
@@ -184,6 +198,37 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         }
 
         $event->getResponse()->headers->set('Cache-Control', 'no-store');
+    }
+
+    /**
+     * An allowed IP, or the secret of the flag through the header or its cookie. A flag without a secret can only be
+     * passed by IP.
+     *
+     * @param string[] $allowedIps
+     */
+    private function isBypassed(
+        Request $request,
+        MaintenanceModeFlag $flag,
+        array $allowedIps
+    ): bool {
+        $clientIp = $request->getClientIp();
+        if ($clientIp !== null && $allowedIps !== [] && IpUtils::checkIp($clientIp, $allowedIps)) {
+            return true;
+        }
+
+        $hash = $flag->getSecretHash();
+        if ($hash === null) {
+            return false;
+        }
+
+        $token = $request->headers->get(BypassTokenManager::HEADER_NAME);
+        if (is_string($token) && $this->bypassTokenManager->isTokenValid($token, $hash)) {
+            return true;
+        }
+
+        $cookie = $request->cookies->get($this->bypassTokenManager->getCookieName($hash));
+
+        return is_string($cookie) && $this->bypassTokenManager->isCookieValid($cookie, $hash);
     }
 
     /**
