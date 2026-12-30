@@ -44,7 +44,6 @@ final class MaintenanceModeTest extends AbstractParserTestCase
         $this->load();
 
         $this->assertConfigResolverParameterValue('maintenance_mode.allowed_ips', [], 'ibexa_demo_site');
-        $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 503, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 3600, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.show_end_date', false, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue(
@@ -66,7 +65,6 @@ final class MaintenanceModeTest extends AbstractParserTestCase
                 'ibexa_demo_site' => [
                     'maintenance_mode' => [
                         'allowed_ips' => ['203.0.113.0/24', '198.51.100.7'],
-                        'response_code' => 502,
                         'retry_after' => 120,
                         'show_end_date' => true,
                         'template' => 'maintenance/custom.html.twig',
@@ -81,7 +79,6 @@ final class MaintenanceModeTest extends AbstractParserTestCase
         ]);
 
         $this->assertConfigResolverParameterValue('maintenance_mode.allowed_ips', ['203.0.113.0/24', '198.51.100.7'], 'ibexa_demo_site');
-        $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 502, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 120, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.show_end_date', true, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.template', 'maintenance/custom.html.twig', 'ibexa_demo_site');
@@ -113,6 +110,9 @@ final class MaintenanceModeTest extends AbstractParserTestCase
     public function provideInvalidPatterns(): iterable
     {
         yield 'excluded path' => [['excluded_paths' => ['^/health', '(unclosed']], '(unclosed'];
+        yield 'excluded paths not a list' => [['excluded_paths' => '^/health'], 'must be a list'];
+        yield 'allowed IPs not a list' => [['allowed_ips' => '203.0.113.7'], 'must be a list'];
+        yield 'allowed IPs with an empty entry' => [['allowed_ips' => ['203.0.113.7', '']], 'must be a list'];
         yield 'rest path pattern' => [['rest_path_pattern' => '(rest'], '(rest'];
         yield 'graphql path pattern' => [['graphql_path_pattern' => '[a-'], '[a-'];
     }
@@ -128,6 +128,43 @@ final class MaintenanceModeTest extends AbstractParserTestCase
         ]);
 
         $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 30, 'ibexa_demo_site');
-        $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 503, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.block_rest', true, 'ibexa_demo_site');
+    }
+
+    /**
+     * Setting another key for a SiteAccess must not drop a list inherited from the default scope.
+     *
+     * @dataProvider provideInheritedLists
+     *
+     * @param string[] $inherited
+     * @param array<string, mixed> $siteAccessSettings
+     * @param string[] $expected
+     */
+    public function testInheritedListIsKeptUnlessOverridden(
+        string $key,
+        array $inherited,
+        array $siteAccessSettings,
+        array $expected
+    ): void {
+        $this->load([
+            'system' => [
+                'default' => ['maintenance_mode' => [$key => $inherited]],
+                'ibexa_demo_site' => ['maintenance_mode' => $siteAccessSettings],
+            ],
+        ]);
+
+        $this->assertConfigResolverParameterValue('maintenance_mode.' . $key, $expected, 'ibexa_demo_site');
+    }
+
+    /**
+     * @return iterable<string, array{string, string[], array<string, mixed>, string[]}>
+     */
+    public function provideInheritedLists(): iterable
+    {
+        foreach (['excluded_paths' => ['^/health', '^/status'], 'allowed_ips' => ['203.0.113.0/24', '198.51.100.7']] as $key => [$inherited, $override]) {
+            yield $key . ', other key set' => [$key, [$inherited], ['retry_after' => 30], [$inherited]];
+            yield $key . ', overridden' => [$key, [$inherited], [$key => [$override]], [$override]];
+            yield $key . ', cleared with an empty list' => [$key, [$inherited], [$key => []], []];
+        }
     }
 }

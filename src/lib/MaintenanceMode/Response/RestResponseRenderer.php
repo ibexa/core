@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Ibexa\Core\MaintenanceMode\Response;
 
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -25,7 +26,7 @@ final class RestResponseRenderer implements ResponseRendererInterface
         Request $request,
         ResponseParameters $parameters
     ): Response {
-        $statusCode = $parameters->getStatusCode();
+        $statusCode = Response::HTTP_SERVICE_UNAVAILABLE;
 
         if ($this->prefersXml($request)) {
             $body = sprintf(
@@ -39,15 +40,17 @@ final class RestResponseRenderer implements ResponseRendererInterface
             return new Response($body, $statusCode, ['Content-Type' => 'application/vnd.ibexa.api.ErrorMessage+xml']);
         }
 
-        $body = json_encode([
-            'ErrorMessage' => [
-                'errorCode' => $statusCode,
-                'errorMessage' => self::MESSAGE,
-                'errorDescription' => self::DESCRIPTION,
+        return new JsonResponse(
+            [
+                'ErrorMessage' => [
+                    'errorCode' => $statusCode,
+                    'errorMessage' => self::MESSAGE,
+                    'errorDescription' => self::DESCRIPTION,
+                ],
             ],
-        ]);
-
-        return new Response((string)$body, $statusCode, ['Content-Type' => 'application/vnd.ibexa.api.ErrorMessage+json']);
+            $statusCode,
+            ['Content-Type' => 'application/vnd.ibexa.api.ErrorMessage+json']
+        );
     }
 
     private function prefersXml(Request $request): bool
