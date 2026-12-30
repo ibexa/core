@@ -19,12 +19,6 @@ use InvalidArgumentException;
  */
 final class MaintenanceModeFlag
 {
-    public const STATE_ACTIVE = 'active';
-    public const STATE_SCHEDULED = 'scheduled';
-    public const STATE_EXPIRED = 'expired';
-
-    private const ALL_TARGETS = '*';
-
     /** @var string[]|null */
     private ?array $targets;
 
@@ -68,11 +62,10 @@ final class MaintenanceModeFlag
      */
     public static function fromArray(array $data): self
     {
-        $targets = $data['targets'] ?? self::ALL_TARGETS;
-        if ($targets === self::ALL_TARGETS) {
-            $targets = null;
-        } elseif (!is_array($targets) || $targets === [] || !self::areNames($targets)) {
-            throw new InvalidArgumentException('Maintenance mode "targets" must be "*" or a non-empty list of names.');
+        // null, or no key at all, means all SiteAccesses.
+        $targets = $data['targets'] ?? null;
+        if ($targets !== null && (!is_array($targets) || $targets === [] || !self::areNames($targets))) {
+            throw new InvalidArgumentException('Maintenance mode "targets" must be null or a non-empty list of names.');
         }
 
         $secretHash = $data['secret_hash'] ?? null;
@@ -89,12 +82,12 @@ final class MaintenanceModeFlag
     }
 
     /**
-     * @return array{targets: string[]|string, from: string|null, until: string|null, secret_hash: string|null}
+     * @return array{targets: string[]|null, from: string|null, until: string|null, secret_hash: string|null}
      */
     public function toArray(): array
     {
         return [
-            'targets' => $this->targets ?? self::ALL_TARGETS,
+            'targets' => $this->targets,
             'from' => $this->from !== null ? $this->from->format(DATE_ATOM) : null,
             'until' => $this->until !== null ? $this->until->format(DATE_ATOM) : null,
             'secret_hash' => $this->secretHash,
@@ -130,19 +123,19 @@ final class MaintenanceModeFlag
     }
 
     /**
-     * @return self::STATE_*
+     * @return MaintenanceModeState::ACTIVE|MaintenanceModeState::SCHEDULED|MaintenanceModeState::EXPIRED
      */
     public function getState(DateTimeImmutable $now): string
     {
         if ($this->from !== null && $now < $this->from) {
-            return self::STATE_SCHEDULED;
+            return MaintenanceModeState::SCHEDULED;
         }
 
         if ($this->until !== null && $now >= $this->until) {
-            return self::STATE_EXPIRED;
+            return MaintenanceModeState::EXPIRED;
         }
 
-        return self::STATE_ACTIVE;
+        return MaintenanceModeState::ACTIVE;
     }
 
     /**
