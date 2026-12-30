@@ -16,8 +16,8 @@ use Symfony\Contracts\EventDispatcher\Event;
  */
 final class MaintenanceModeEnabledEvent extends Event
 {
-    /** @var string[] */
-    private array $targets;
+    /** @var string[]|null */
+    private ?array $targets;
 
     private ?DateTimeImmutable $from;
 
@@ -26,10 +26,10 @@ final class MaintenanceModeEnabledEvent extends Event
     private bool $purge;
 
     /**
-     * @param string[] $targets SiteAccess and SiteAccess group names, an empty array means all SiteAccesses
+     * @param string[]|null $targets SiteAccess and SiteAccess group names, null means all SiteAccesses
      */
     public function __construct(
-        array $targets,
+        ?array $targets,
         ?DateTimeImmutable $from,
         ?DateTimeImmutable $until,
         bool $purge
@@ -41,9 +41,9 @@ final class MaintenanceModeEnabledEvent extends Event
     }
 
     /**
-     * @return string[]
+     * @return string[]|null null means all SiteAccesses
      */
-    public function getTargets(): array
+    public function getTargets(): ?array
     {
         return $this->targets;
     }
