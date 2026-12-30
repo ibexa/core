@@ -65,15 +65,6 @@ final class InMemoryStorage implements StorageInterface
         return $stored;
     }
 
-    public function isCacheConsistent(): bool
-    {
-        if ($this->readError !== null) {
-            throw new RuntimeException($this->readError);
-        }
-
-        return true;
-    }
-
     public function getFlag(): ?MaintenanceModeFlag
     {
         return $this->flag;
