@@ -45,8 +45,6 @@ services:
             $fragmentPath: '%fragment.path%'
             $debug: '%kernel.debug%'
 
-    Ibexa\Core\MaintenanceMode\RepositoryResolver: ~
-
     Ibexa\Bundle\Core\Command\MaintenanceMode\ChildProcessRunner:
         arguments:
             $projectDir: '%kernel.project_dir%'
