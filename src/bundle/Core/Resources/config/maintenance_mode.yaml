@@ -8,4 +8,14 @@ services:
 
     Ibexa\Core\MaintenanceMode\ClockInterface: '@Ibexa\Core\MaintenanceMode\SystemClock'
 
+    Ibexa\Core\MaintenanceMode\TargetResolver: ~
+
+    Ibexa\Core\MaintenanceMode\Validator\ValidMaintenanceWindowValidator: ~
+
     Ibexa\Core\MaintenanceMode\Storage\SettingStorage: ~
+
+    Ibexa\Core\MaintenanceMode\Storage\StorageInterface: '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
+
+    Ibexa\Core\MaintenanceMode\MaintenanceModeService: ~
+
+    Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface: '@Ibexa\Core\MaintenanceMode\MaintenanceModeService'

@@ -10,6 +10,7 @@ namespace Ibexa\Core\MaintenanceMode;
 
 use DateTimeImmutable;
 use Exception;
+use Ibexa\Contracts\Core\MaintenanceMode\MaintenanceWindow;
 use InvalidArgumentException;
 
 /**
@@ -139,11 +140,44 @@ final class MaintenanceModeFlag
     }
 
     /**
+     * Whether both describe the same maintenance; the order of the targets does not matter.
+     */
+    public function equals(self $other): bool
+    {
+        return self::sortedTargets($this->targets) === self::sortedTargets($other->targets)
+            && $this->from == $other->from
+            && $this->until == $other->until
+            && $this->secretHash === $other->secretHash;
+    }
+
+    /**
+     * The public part of the flag, for listeners: everything but the secret hash.
+     */
+    public function toWindow(): MaintenanceWindow
+    {
+        return new MaintenanceWindow($this->targets, $this->from, $this->until);
+    }
+
+    /**
      * @param string[] $targets a non-empty list
      */
     public function withTargets(array $targets): self
     {
         return new self($targets, $this->from, $this->until, $this->secretHash);
+    }
+
+    /**
+     * @param string[]|null $targets
+     *
+     * @return string[]|null
+     */
+    private static function sortedTargets(?array $targets): ?array
+    {
+        if ($targets !== null) {
+            sort($targets);
+        }
+
+        return $targets;
     }
 
     /**
