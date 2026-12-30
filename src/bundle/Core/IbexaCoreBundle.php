@@ -21,6 +21,7 @@ use Ibexa\Bundle\Core\DependencyInjection\Compiler\LazyDoctrineRepositoriesPass;
 use Ibexa\Bundle\Core\DependencyInjection\Compiler\NotificationRendererPass;
 use Ibexa\Bundle\Core\DependencyInjection\Compiler\PlaceholderProviderPass;
 use Ibexa\Bundle\Core\DependencyInjection\Compiler\QueryTypePass;
+use Ibexa\Bundle\Core\DependencyInjection\Compiler\RedisTagAwareCachePoolPass;
 use Ibexa\Bundle\Core\DependencyInjection\Compiler\RegisterSearchEngineIndexerPass;
 use Ibexa\Bundle\Core\DependencyInjection\Compiler\RegisterSearchEnginePass;
 use Ibexa\Bundle\Core\DependencyInjection\Compiler\RegisterStorageEnginePass;
@@ -84,6 +85,7 @@ class IbexaCoreBundle extends Bundle
         $container->addCompilerPass(new EntityManagerFactoryServiceLocatorPass());
         $container->addCompilerPass(new InjectEntityManagerMappingsPass());
         $container->addCompilerPass(new SessionConfigurationPass());
+        $container->addCompilerPass(new RedisTagAwareCachePoolPass());
 
         // Storage passes
         $container->addCompilerPass(new ExternalStorageRegistryPass());

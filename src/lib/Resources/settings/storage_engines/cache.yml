@@ -10,6 +10,8 @@ parameters:
     ibexa.spi.persistence.cache.inmemory.content.ttl: 300
     ibexa.spi.persistence.cache.inmemory.content.limit: 100
     ibexa.spi.persistence.cache.inmemory.content.enable: true
+    # Pause in milliseconds between two batches when pruning Redis cache tags (cache:pool:prune), 0 to disable
+    ibexa.spi.persistence.cache.redis.prune_pause: 10
     ibexa.core.persistence.cache.tag_prefix: 'ibx-'
     ibexa.core.persistence.cache.tag_patterns:
         by_group: 'bg-%s'
