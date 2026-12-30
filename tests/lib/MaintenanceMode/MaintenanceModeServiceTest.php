@@ -9,8 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Tests\Core\MaintenanceMode;
 
 use DateTimeImmutable;
-use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeDisabledEvent;
-use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeEnabledEvent;
+use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeChangedEvent;
 use Ibexa\Core\MaintenanceMode\ClockInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
@@ -37,7 +36,7 @@ final class MaintenanceModeServiceTest extends TestCase
 
     private const NOW = '2026-12-20 12:00:00';
 
-    /** @var array<MaintenanceModeEnabledEvent|MaintenanceModeDisabledEvent> */
+    /** @var MaintenanceModeChangedEvent[] */
     private array $dispatchedEvents = [];
 
     private InMemoryStorage $storage;
@@ -139,8 +138,12 @@ final class MaintenanceModeServiceTest extends TestCase
 
         self::assertCount(1, $this->dispatchedEvents);
         $event = $this->dispatchedEvents[0];
-        self::assertInstanceOf(MaintenanceModeEnabledEvent::class, $event);
-        self::assertSame($options->getTargets(), $event->getTargets());
+        self::assertNull($event->getPrevious());
+        $current = $event->getCurrent();
+        self::assertNotNull($current);
+        self::assertSame($options->getTargets(), $current->getTargets());
+        self::assertEquals($options->getFrom(), $current->getFrom());
+        self::assertEquals($options->getUntil(), $current->getUntil());
         self::assertSame($options->shouldPurge(), $event->shouldPurge());
     }
 
@@ -159,7 +162,7 @@ final class MaintenanceModeServiceTest extends TestCase
     }
 
     /**
-     * B6: enable replaces the stored flag and returns it.
+     * B6: enable replaces the stored flag, returns it and tells listeners what it replaced.
      *
      * @dataProvider provideReplacedStates
      */
@@ -175,6 +178,10 @@ final class MaintenanceModeServiceTest extends TestCase
         self::assertSame($expectReplaced ? $previous : null, $replaced);
         self::assertNotNull($this->storage->getFlag());
         self::assertSame(['site'], $this->storage->getFlag()->getTargets());
+
+        self::assertCount(1, $this->dispatchedEvents);
+        $eventPrevious = $this->dispatchedEvents[0]->getPrevious();
+        self::assertSame($expectReplaced ? ['admin'] : null, $eventPrevious !== null ? $eventPrevious->getTargets() : null);
     }
 
     /**
@@ -242,7 +249,7 @@ final class MaintenanceModeServiceTest extends TestCase
     }
 
     /**
-     * B8-B10: what disabling leaves behind, and whether it counts as a change.
+     * B8-B10: what disabling leaves behind, whether it counts as a change, and what listeners are told.
      *
      * @dataProvider provideDisableCases
      *
@@ -255,6 +262,7 @@ final class MaintenanceModeServiceTest extends TestCase
         bool $expectChanged,
         ?array $expectedRemaining
     ): void {
+        $stored = $storage->getFlag();
         $this->storage = $storage;
 
         $changed = $this->createService()->disable($disabled);
@@ -265,8 +273,10 @@ final class MaintenanceModeServiceTest extends TestCase
 
         self::assertCount($expectChanged ? 1 : 0, $this->dispatchedEvents, 'An event is dispatched only when something changed.');
         if ($expectChanged) {
-            self::assertInstanceOf(MaintenanceModeDisabledEvent::class, $this->dispatchedEvents[0]);
-            self::assertSame($disabled, $this->dispatchedEvents[0]->getTargets());
+            $event = $this->dispatchedEvents[0];
+            self::assertEquals($stored !== null ? $stored->toWindow() : null, $event->getPrevious());
+            self::assertEquals($remaining !== null ? $remaining->toWindow() : null, $event->getCurrent());
+            self::assertFalse($event->shouldPurge());
         }
     }
 
@@ -337,38 +347,6 @@ final class MaintenanceModeServiceTest extends TestCase
     }
 
     /**
-     * D4: the event tells whether maintenance is still active after the change.
-     *
-     * @dataProvider provideStillActiveCases
-     *
-     * @param string[]|null $disabled
-     */
-    public function testDisabledEventTellsWhetherMaintenanceIsStillActive(
-        MaintenanceModeFlag $stored,
-        ?array $disabled,
-        bool $expectStillActive
-    ): void {
-        $this->storage = new InMemoryStorage($stored);
-
-        $this->createService()->disable($disabled);
-
-        self::assertCount(1, $this->dispatchedEvents);
-        $event = $this->dispatchedEvents[0];
-        self::assertInstanceOf(MaintenanceModeDisabledEvent::class, $event);
-        self::assertSame($expectStillActive, $event->isStillActive());
-    }
-
-    /**
-     * @return iterable<string, array{MaintenanceModeFlag, string[]|null, bool}>
-     */
-    public function provideStillActiveCases(): iterable
-    {
-        yield 'everything disabled' => [new MaintenanceModeFlag(), null, false];
-        yield 'other targets still in maintenance' => [new MaintenanceModeFlag(['site', 'admin']), ['site'], true];
-        yield 'remaining targets only scheduled' => [new MaintenanceModeFlag(['site', 'admin'], new DateTimeImmutable('2026-12-21')), ['site'], false];
-    }
-
-    /**
      * @dataProvider provideInvalidDisableTargets
      *
      * @param string[] $targets
@@ -400,10 +378,7 @@ final class MaintenanceModeServiceTest extends TestCase
         $clock->method('now')->willReturn(new DateTimeImmutable(self::NOW));
 
         $dispatcher = new EventDispatcher();
-        $dispatcher->addListener(MaintenanceModeEnabledEvent::class, function (MaintenanceModeEnabledEvent $event): void {
-            $this->dispatchedEvents[] = $event;
-        });
-        $dispatcher->addListener(MaintenanceModeDisabledEvent::class, function (MaintenanceModeDisabledEvent $event): void {
+        $dispatcher->addListener(MaintenanceModeChangedEvent::class, function (MaintenanceModeChangedEvent $event): void {
             $this->dispatchedEvents[] = $event;
         });
 
