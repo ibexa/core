@@ -38,19 +38,10 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
  */
 final class TestKernel extends BaseIbexaTestKernel
 {
-    /**
-     * Keeps the maintenance mode integration tests away from the project's var/ directory.
-     */
-    public static function getMaintenanceModeLockFile(): string
-    {
-        return sys_get_temp_dir() . '/ibexa-core-integration-maintenance.lock';
-    }
-
     public function registerContainerConfiguration(LoaderInterface $loader): void
     {
         $loader->load(static function (ContainerBuilder $container): void {
             $container->setParameter('ibexa.kernel.root_dir', dirname(__DIR__, 3));
-            $container->setParameter('ibexa.maintenance_mode.lock_file', self::getMaintenanceModeLockFile());
         });
 
         parent::registerContainerConfiguration($loader);

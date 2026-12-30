@@ -134,7 +134,7 @@ final class MaintenanceModeSubscriberTest extends TestCase
         string $expectedRetryAfter,
         bool $expectEndDateInBody
     ): void {
-        $this->flag = new MaintenanceModeFlag([], null, $until);
+        $this->flag = new MaintenanceModeFlag(null, null, $until);
         $this->config['maintenance_mode.show_end_date'] = $showEndDate;
 
         $response = $this->handle($this->createRequest('/products'))->getResponse();
