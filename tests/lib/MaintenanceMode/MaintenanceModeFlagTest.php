@@ -10,6 +10,7 @@ namespace Ibexa\Tests\Core\MaintenanceMode;
 
 use DateTimeImmutable;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeState;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
@@ -41,12 +42,12 @@ final class MaintenanceModeFlagTest extends TestCase
      */
     public function provideWindows(): iterable
     {
-        yield 'no window' => [null, null, '2026-12-20 12:00', MaintenanceModeFlag::STATE_ACTIVE];
-        yield 'before from' => ['2026-12-20 12:00', null, '2026-12-20 11:59', MaintenanceModeFlag::STATE_SCHEDULED];
-        yield 'exactly from' => ['2026-12-20 12:00', null, '2026-12-20 12:00', MaintenanceModeFlag::STATE_ACTIVE];
-        yield 'inside window' => ['2026-12-20 12:00', '2026-12-20 14:00', '2026-12-20 13:00', MaintenanceModeFlag::STATE_ACTIVE];
-        yield 'exactly until' => [null, '2026-12-20 14:00', '2026-12-20 14:00', MaintenanceModeFlag::STATE_EXPIRED];
-        yield 'after until' => ['2026-12-20 12:00', '2026-12-20 14:00', '2026-12-21 00:00', MaintenanceModeFlag::STATE_EXPIRED];
+        yield 'no window' => [null, null, '2026-12-20 12:00', MaintenanceModeState::ACTIVE];
+        yield 'before from' => ['2026-12-20 12:00', null, '2026-12-20 11:59', MaintenanceModeState::SCHEDULED];
+        yield 'exactly from' => ['2026-12-20 12:00', null, '2026-12-20 12:00', MaintenanceModeState::ACTIVE];
+        yield 'inside window' => ['2026-12-20 12:00', '2026-12-20 14:00', '2026-12-20 13:00', MaintenanceModeState::ACTIVE];
+        yield 'exactly until' => [null, '2026-12-20 14:00', '2026-12-20 14:00', MaintenanceModeState::EXPIRED];
+        yield 'after until' => ['2026-12-20 12:00', '2026-12-20 14:00', '2026-12-21 00:00', MaintenanceModeState::EXPIRED];
     }
 
     public function testToArrayAndFromArrayRoundTrip(): void
@@ -66,13 +67,13 @@ final class MaintenanceModeFlagTest extends TestCase
         self::assertSame('hash', $restored->getSecretHash());
     }
 
-    public function testAllTargetsAreSerializedAsWildcard(): void
+    public function testAllTargetsAreStoredAsNull(): void
     {
         $flag = new MaintenanceModeFlag();
 
         self::assertTrue($flag->appliesToAll());
-        self::assertSame('*', $flag->toArray()['targets']);
-        self::assertTrue(MaintenanceModeFlag::fromArray(['targets' => '*'])->appliesToAll());
+        self::assertNull($flag->toArray()['targets']);
+        self::assertTrue(MaintenanceModeFlag::fromArray($flag->toArray())->appliesToAll());
         self::assertTrue(MaintenanceModeFlag::fromArray([])->appliesToAll());
     }
 
@@ -95,7 +96,8 @@ final class MaintenanceModeFlagTest extends TestCase
      */
     public function provideInvalidData(): iterable
     {
-        yield 'targets neither wildcard nor list' => [['targets' => 'admin']];
+        yield 'targets neither null nor list' => [['targets' => 'admin']];
+        yield 'targets wildcard' => [['targets' => '*']];
         yield 'empty target list' => [['targets' => []]];
         yield 'target not a string' => [['targets' => [1]]];
         yield 'target null' => [['targets' => [null]]];
