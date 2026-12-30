@@ -1,0 +1,11 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        public: false
+
+    Ibexa\Core\MaintenanceMode\SystemClock: ~
+
+    Ibexa\Core\MaintenanceMode\ClockInterface: '@Ibexa\Core\MaintenanceMode\SystemClock'
+
+    Ibexa\Core\MaintenanceMode\Storage\SettingStorage: ~
