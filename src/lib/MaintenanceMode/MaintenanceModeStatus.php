@@ -18,7 +18,7 @@ final class MaintenanceModeStatus
     public const STATE_INACTIVE = 'inactive';
 
     /**
-     * The Setting could not be read (e.g. the database is down) and no cached copy exists: treated as no maintenance.
+     * The Setting could not be read (e.g. the database is down and it is not cached): treated as no maintenance.
      */
     public const STATE_UNREADABLE = 'unreadable';
 

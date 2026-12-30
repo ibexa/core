@@ -183,11 +183,6 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         return $this->targetResolver->matches($flag->getTargets(), $siteAccess) ? $flag : null;
     }
 
-    public function isCacheConsistent(): bool
-    {
-        return $this->storage->isCacheConsistent();
-    }
-
     /**
      * @param string[] $targets
      */

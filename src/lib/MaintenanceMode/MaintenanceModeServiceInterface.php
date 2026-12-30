@@ -49,12 +49,4 @@ interface MaintenanceModeServiceInterface
      * The flag, only while maintenance is active for the given SiteAccess.
      */
     public function findActiveFlag(SiteAccess $siteAccess): ?MaintenanceModeFlag;
-
-    /**
-     * Whether the cached copy of the flag matches the Setting (see SettingStorage). Reads the database: for the
-     * command's status, not for requests.
-     *
-     * @throws \RuntimeException when the Setting cannot be read
-     */
-    public function isCacheConsistent(): bool;
 }
