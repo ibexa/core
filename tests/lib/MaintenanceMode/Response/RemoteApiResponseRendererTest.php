@@ -105,6 +105,6 @@ final class RemoteApiResponseRendererTest extends TestCase
 
     private function createParameters(): ResponseParameters
     {
-        return new ResponseParameters(503, 60, null, 'site', 'template.twig');
+        return new ResponseParameters(60, null, 'site', 'template.twig');
     }
 }

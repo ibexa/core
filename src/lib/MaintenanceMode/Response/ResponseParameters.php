@@ -15,8 +15,6 @@ use DateTimeImmutable;
  */
 final class ResponseParameters
 {
-    private int $statusCode;
-
     private int $retryAfter;
 
     private ?DateTimeImmutable $until;
@@ -26,22 +24,15 @@ final class ResponseParameters
     private string $template;
 
     public function __construct(
-        int $statusCode,
         int $retryAfter,
         ?DateTimeImmutable $until,
         string $siteAccessName,
         string $template
     ) {
-        $this->statusCode = $statusCode;
         $this->retryAfter = $retryAfter;
         $this->until = $until;
         $this->siteAccessName = $siteAccessName;
         $this->template = $template;
-    }
-
-    public function getStatusCode(): int
-    {
-        return $this->statusCode;
     }
 
     /**
