@@ -111,6 +111,8 @@ final class MaintenanceModeTest extends AbstractParserTestCase
     {
         yield 'excluded path' => [['excluded_paths' => ['^/health', '(unclosed']], '(unclosed'];
         yield 'excluded paths not a list' => [['excluded_paths' => '^/health'], 'must be a list'];
+        yield 'allowed IPs not a list' => [['allowed_ips' => '203.0.113.7'], 'must be a list'];
+        yield 'allowed IPs with an empty entry' => [['allowed_ips' => ['203.0.113.7', '']], 'must be a list'];
         yield 'rest path pattern' => [['rest_path_pattern' => '(rest'], '(rest'];
         yield 'graphql path pattern' => [['graphql_path_pattern' => '[a-'], '[a-'];
     }
@@ -134,30 +136,35 @@ final class MaintenanceModeTest extends AbstractParserTestCase
      *
      * @dataProvider provideInheritedLists
      *
+     * @param string[] $inherited
      * @param array<string, mixed> $siteAccessSettings
      * @param string[] $expected
      */
     public function testInheritedListIsKeptUnlessOverridden(
+        string $key,
+        array $inherited,
         array $siteAccessSettings,
         array $expected
     ): void {
         $this->load([
             'system' => [
-                'default' => ['maintenance_mode' => ['excluded_paths' => ['^/health']]],
+                'default' => ['maintenance_mode' => [$key => $inherited]],
                 'ibexa_demo_site' => ['maintenance_mode' => $siteAccessSettings],
             ],
         ]);
 
-        $this->assertConfigResolverParameterValue('maintenance_mode.excluded_paths', $expected, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.' . $key, $expected, 'ibexa_demo_site');
     }
 
     /**
-     * @return iterable<string, array{array<string, mixed>, string[]}>
+     * @return iterable<string, array{string, string[], array<string, mixed>, string[]}>
      */
     public function provideInheritedLists(): iterable
     {
-        yield 'other key set' => [['retry_after' => 30], ['^/health']];
-        yield 'overridden' => [['excluded_paths' => ['^/status']], ['^/status']];
-        yield 'cleared with an empty list' => [['excluded_paths' => []], []];
+        foreach (['excluded_paths' => ['^/health', '^/status'], 'allowed_ips' => ['203.0.113.0/24', '198.51.100.7']] as $key => [$inherited, $override]) {
+            yield $key . ', other key set' => [$key, [$inherited], ['retry_after' => 30], [$inherited]];
+            yield $key . ', overridden' => [$key, [$inherited], [$key => [$override]], [$override]];
+            yield $key . ', cleared with an empty list' => [$key, [$inherited], [$key => []], []];
+        }
     }
 }

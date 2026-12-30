@@ -56,10 +56,15 @@ final class MaintenanceMode extends AbstractParser
             ->arrayNode('maintenance_mode')
                 ->info('Maintenance mode settings.')
                 ->children()
-                    ->arrayNode('allowed_ips')
+                    // A variable node for the same reason as excluded_paths: an inherited list must survive setting
+                    // another key.
+                    ->variableNode('allowed_ips')
                         ->info('IP addresses or CIDR ranges that are never shown the maintenance response.')
                         ->example(['203.0.113.10', '198.51.100.0/24'])
-                        ->scalarPrototype()->end()
+                        ->validate()
+                            ->ifTrue(static fn ($ips): bool => !self::isListOfNonEmptyStrings($ips))
+                            ->thenInvalid('maintenance_mode.allowed_ips must be a list of IP addresses or CIDR ranges: %s.')
+                        ->end()
                     ->end()
                     ->integerNode('retry_after')
                         ->info('Retry-After value in seconds, used when there is no end date or it is not shown.')
@@ -104,6 +109,24 @@ final class MaintenanceMode extends AbstractParser
                     ->end()
                 ->end()
             ->end();
+    }
+
+    /**
+     * @param mixed $values
+     */
+    private static function isListOfNonEmptyStrings($values): bool
+    {
+        if (!is_array($values)) {
+            return false;
+        }
+
+        foreach ($values as $value) {
+            if (!is_string($value) || trim($value) === '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
