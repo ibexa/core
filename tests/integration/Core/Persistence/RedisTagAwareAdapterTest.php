@@ -11,10 +11,12 @@ namespace Ibexa\Tests\Integration\Core\Persistence;
 use Ibexa\Core\Persistence\Cache\Adapter\RedisTagAwareAdapter;
 use Ibexa\Core\Persistence\Cache\Adapter\TransactionalInMemoryCacheAdapter;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Redis;
 use RedisArray;
 use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Component\Cache\Adapter\TagAwareAdapterInterface;
+use Symfony\Component\Cache\Exception\CacheException;
 use Symfony\Component\Cache\Marshaller\DefaultMarshaller;
 use Symfony\Component\Cache\Marshaller\DeflateMarshaller;
 use Symfony\Component\Cache\Marshaller\MarshallerInterface;
@@ -160,6 +162,69 @@ final class RedisTagAwareAdapterTest extends TestCase
         self::assertSame(["{$this->namespace}:ibx-c-2-0"], $this->getReferences(self::CONTENT_TYPE_TAG));
     }
 
+    public function testInvalidateTagsInvalidatesAllTagsIfReferencesCanNotBeRemoved(): void
+    {
+        $adapter = $this->createAdapter($this->redis);
+        // More tags than invalidated by a single script call
+        $tags = array_map(static fn (int $i): string => "c-$i", range(1, 120));
+        foreach ($tags as $tag) {
+            $this->save($adapter, "ibx-$tag", 'version 1', [$tag, self::CONTENT_TYPE_TAG]);
+        }
+        $this->breakTag(self::CONTENT_TYPE_TAG);
+        // RedisException must not be used for error replies, it does not exist if Predis is used without ext-redis
+        $adapter->setLogger($this->createLoggerExpectingWarning(CacheException::class));
+
+        self::assertTrue($adapter->invalidateTags($tags));
+
+        foreach ($tags as $tag) {
+            self::assertFalse($adapter->getItem("ibx-$tag")->isHit());
+        }
+    }
+
+    public function testInvalidateTagsInvalidatesOtherTagsIfOneFails(): void
+    {
+        $adapter = $this->createAdapter($this->redis);
+        $this->save($adapter, self::KEY, 'version 1', [self::CONTENT_TAG]);
+        $this->breakTag('broken');
+        $adapter->setLogger($this->createLoggerExpectingWarning(CacheException::class));
+
+        self::assertFalse($adapter->invalidateTags(['broken', self::CONTENT_TAG]));
+
+        self::assertFalse($adapter->getItem(self::KEY)->isHit());
+    }
+
+    public function testDeleteItemSucceedsIfReferencesCanNotBeRemoved(): void
+    {
+        $adapter = $this->createAdapter($this->redis);
+        $this->save($adapter, self::KEY, 'version 1');
+        $this->breakTag(self::CONTENT_TYPE_TAG);
+        $adapter->setLogger($this->createLoggerExpectingWarning(CacheException::class));
+
+        self::assertTrue($adapter->deleteItem(self::KEY));
+
+        self::assertFalse($adapter->getItem(self::KEY)->isHit());
+    }
+
+    public function testInvalidateTagsDoesNotLoadAllReferencesIntoMemory(): void
+    {
+        $adapter = $this->createAdapter($this->redis);
+        $tags = array_map(static fn (int $i): string => "c-$i", range(1, 50));
+        foreach ($tags as $tag) {
+            for ($i = 0; $i < 200; ++$i) {
+                $itemTags = array_map(static fn (int $j): string => "other-$j-$i", range(1, 14));
+                $adapter->saveDeferred($adapter->getItem("ibx-$tag-$i")->set(1)->tag([$tag, ...$itemTags]));
+            }
+            $adapter->commit();
+        }
+
+        $peak = memory_get_peak_usage();
+        self::assertTrue($adapter->invalidateTags($tags));
+
+        // 150,000 references
+        self::assertLessThan(16 * 1024 * 1024, memory_get_peak_usage() - $peak);
+        self::assertSame([], $this->redis->keys("{$this->namespace}:*"));
+    }
+
     /**
      * @dataProvider provideMarshallers
      */
@@ -229,6 +294,52 @@ final class RedisTagAwareAdapterTest extends TestCase
         self::assertSame(["{$this->namespace}:" . self::KEY], $this->getReferences(self::CONTENT_TAG));
     }
 
+    public function testPruneOnShardedSetupKeepsReferencesToItemsWhichCanNotBeChecked(): void
+    {
+        $adapter = $this->createAdapter($this->createShardedRedis());
+        $this->save($adapter, self::KEY, 'version 1');
+        $this->createAdapter($this->createShardedRedis(null, true))->prune();
+
+        self::assertSame(["{$this->namespace}:" . self::KEY], $this->getReferences(self::CONTENT_TAG));
+    }
+
+    /**
+     * @dataProvider provideShardedSetups
+     */
+    public function testPruneSkipsKeysWhichAreNotTagSets(bool $isSharded): void
+    {
+        $adapter = $this->createAdapter($isSharded ? $this->createShardedRedis() : $this->redis);
+        $this->redis->set($this->getTagId('not-a-set'), 'value');
+        $this->redis->sAdd($this->getTagId(self::CONTENT_TAG), "{$this->namespace}:missing");
+
+        self::assertTrue($adapter->prune());
+
+        self::assertSame('value', $this->redis->get($this->getTagId('not-a-set')));
+        self::assertSame([], $this->getReferences(self::CONTENT_TAG));
+    }
+
+    /**
+     * @dataProvider provideKeyPrefixes
+     */
+    public function testPruneHandlesMoreTagSetsThanFitInOnePipeline(string $keyPrefix): void
+    {
+        $this->redis->setOption(Redis::OPT_PREFIX, $keyPrefix);
+        $adapter = $this->createAdapter($this->redis);
+        $tags = array_map(static fn (int $i): string => "l-$i", range(1, 250));
+        $this->save($adapter, self::KEY, 'version 1', $tags);
+        foreach ($tags as $tag) {
+            $this->redis->sAdd($this->getTagId($tag), "{$this->namespace}:missing");
+            $this->redis->sAdd($this->getTagId("dead-$tag"), "{$this->namespace}:missing");
+        }
+
+        self::assertTrue($adapter->prune());
+
+        foreach ($tags as $tag) {
+            self::assertSame(["{$this->namespace}:" . self::KEY], $this->getReferences($tag));
+            self::assertSame([], $this->getReferences("dead-$tag"));
+        }
+    }
+
     /**
      * @dataProvider provideShardedSetups
      */
@@ -288,7 +399,7 @@ final class RedisTagAwareAdapterTest extends TestCase
      */
     private function getPauseWhenPruningLargeTag(RedisTagAwareAdapter $adapter): int
     {
-        $missing = array_map(fn (int $i): string => "{$this->namespace}:missing-$i", range(1, 1500));
+        $missing = array_map(fn (int $i): string => "{$this->namespace}:missing-$i", range(1, 5000));
         $this->redis->sAdd($this->getTagId(self::CONTENT_TYPE_TAG), ...$missing);
 
         ClockMock::register(RedisTagAwareAdapter::class);
@@ -307,6 +418,31 @@ final class RedisTagAwareAdapterTest extends TestCase
     private function createAdapter($redis): RedisTagAwareAdapter
     {
         return new RedisTagAwareAdapter($redis, $this->namespace);
+    }
+
+    /**
+     * Makes Redis reply with an error to all commands for the references of this tag.
+     */
+    private function breakTag(string $tag): void
+    {
+        $this->redis->set($this->getTagId($tag), 'not a set');
+    }
+
+    /**
+     * @param class-string<\Throwable> $exceptionClass
+     */
+    private function createLoggerExpectingWarning(string $exceptionClass): LoggerInterface
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger
+            ->expects(self::atLeastOnce())
+            ->method('warning')
+            ->with(
+                self::anything(),
+                self::callback(static fn (array $context): bool => $context['exception'] instanceof $exceptionClass)
+            );
+
+        return $logger;
     }
 
     /**
@@ -367,25 +503,64 @@ final class RedisTagAwareAdapterTest extends TestCase
     /**
      * A single shard, which is still handled as a sharded setup.
      *
-     * @param \Closure|null $callback called once, after checking for the first time if an item exists
+     * @param \Closure|null $callback called before references are removed, after checking which items exist
+     * @param bool $isExistsFailing whether Redis replies to EXISTS with an error
      */
-    private function createShardedRedis(?\Closure $callback = null): RedisArray
-    {
+    private function createShardedRedis(
+        ?\Closure $callback = null,
+        bool $isExistsFailing = false
+    ): RedisArray {
         $hosts = [sprintf('%s:%d', $this->getHost(), $this->getPort())];
+        $shard = $this->connect($this->createShard($callback, $isExistsFailing));
 
-        return new class($hosts, $callback) extends RedisArray {
-            private ?\Closure $callback;
+        return new class($hosts, $shard) extends RedisArray {
+            private Redis $shard;
 
             /**
              * @param string[] $hosts
              */
             public function __construct(
                 array $hosts,
-                ?\Closure $callback
+                Redis $shard
             ) {
                 parent::__construct($hosts);
 
+                $this->shard = $shard;
+            }
+
+            /**
+             * @param string $host
+             */
+            public function _instance($host): Redis
+            {
+                $prefix = $this->getOption(Redis::OPT_PREFIX);
+                $this->shard->setOption(Redis::OPT_PREFIX, (string)(is_array($prefix) ? reset($prefix) : $prefix));
+
+                return $this->shard;
+            }
+        };
+    }
+
+    /**
+     * Overridden methods are only called within a pipeline, so they return the client.
+     */
+    private function createShard(
+        ?\Closure $callback,
+        bool $isExistsFailing
+    ): Redis {
+        return new class($callback, $isExistsFailing) extends Redis {
+            private ?\Closure $callback;
+
+            private bool $isExistsFailing;
+
+            public function __construct(
+                ?\Closure $callback,
+                bool $isExistsFailing
+            ) {
+                parent::__construct();
+
                 $this->callback = $callback;
+                $this->isExistsFailing = $isExistsFailing;
             }
 
             /**
@@ -395,15 +570,30 @@ final class RedisTagAwareAdapterTest extends TestCase
             public function exists(
                 $key,
                 ...$otherKeys
-            ): int {
-                $result = (int)$this->__call('exists', [$key]);
+            ): Redis {
+                // Redis replies with an error if there is no key
+                return $this->isExistsFailing
+                    ? $this->rawCommand('EXISTS')
+                    : parent::exists($key, ...$otherKeys);
+            }
+
+            /**
+             * @param string $key
+             * @param mixed $value
+             * @param mixed ...$otherValues
+             */
+            public function sRem(
+                $key,
+                $value,
+                ...$otherValues
+            ): Redis {
                 if ($this->callback !== null) {
                     $callback = $this->callback;
                     $this->callback = null;
                     $callback();
                 }
 
-                return $result;
+                return parent::sRem($key, $value, ...$otherValues);
             }
         };
     }
