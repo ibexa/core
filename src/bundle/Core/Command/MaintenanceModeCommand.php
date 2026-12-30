@@ -76,24 +76,19 @@ final class MaintenanceModeCommand extends Command
     /** @var string[] */
     private array $repositoryAliases;
 
-    private string $lockFile;
-
     /**
      * @param array<string, mixed> $repositories configured repositories, `ibexa.repositories`
-     * @param string $lockFile file locked while a run is in progress, so two runs on one host do not interleave
      */
     public function __construct(
         MaintenanceModeServiceInterface $maintenanceModeService,
         TargetResolver $targetResolver,
         ChildProcessRunnerInterface $childProcessRunner,
-        array $repositories,
-        string $lockFile
+        array $repositories
     ) {
         $this->maintenanceModeService = $maintenanceModeService;
         $this->targetResolver = $targetResolver;
         $this->childProcessRunner = $childProcessRunner;
         $this->repositoryAliases = array_map('strval', array_keys($repositories));
-        $this->lockFile = $lockFile;
 
         parent::__construct();
     }
@@ -123,7 +118,7 @@ final class MaintenanceModeCommand extends Command
             ->setHelp(<<<'EOT'
                 Maintenance mode is stored in the Setting service of each repository. Without --siteaccess the command
                 covers every repository, one process per repository; with --siteaccess only the repository of that
-                SiteAccess. Run one command at a time.
+                SiteAccess.
                 EOT);
     }
 
@@ -135,13 +130,8 @@ final class MaintenanceModeCommand extends Command
         $action = (string)$input->getArgument('action');
         $isChild = (bool)$input->getOption(self::CHILD_OPTION);
 
-        $lock = null;
         try {
             $this->assertOptionsSupported($action, $input);
-
-            if (!$isChild) {
-                $lock = $this->acquireLock($io);
-            }
 
             $targets = $this->getTargets($input);
             $this->targetResolver->validate($targets);
@@ -167,8 +157,6 @@ final class MaintenanceModeCommand extends Command
             $io->note('If the database is unavailable, maintenance mode cannot be stored: use a maintenance page at the web server or load balancer level instead.');
 
             return self::FAILURE;
-        } finally {
-            $this->releaseLock($lock);
         }
     }
 
@@ -471,19 +459,6 @@ final class MaintenanceModeCommand extends Command
         );
 
         $this->warnAboutUnknownTargets($io, $flag);
-
-        try {
-            $consistent = $this->maintenanceModeService->isCacheConsistent();
-        } catch (Throwable $e) {
-            // Requests use the cached copy while the database is unavailable.
-            $io->note(sprintf('Unable to compare the cached copy with the stored state: %s', $e->getMessage()));
-
-            return;
-        }
-
-        if (!$consistent) {
-            $io->warning('The cached copy of the state differs from the stored one, and requests follow the copy. Run "enable" or "disable" again to align them.');
-        }
     }
 
     /**
@@ -632,51 +607,5 @@ final class MaintenanceModeCommand extends Command
         } catch (Exception $e) {
             throw new InvalidArgumentException(sprintf('Option --%s is not a valid date: %s', $option, $value), 0, $e);
         }
-    }
-
-    /**
-     * A lock file owned by another user is still locked through a read-only handle. When it cannot be opened at all,
-     * the run goes on with a warning.
-     *
-     * @return resource|null
-     *
-     * @throws InvalidArgumentException when another run holds the lock
-     */
-    private function acquireLock(SymfonyStyle $io)
-    {
-        $handle = @fopen($this->lockFile, 'c');
-        if ($handle === false) {
-            $handle = @fopen($this->lockFile, 'r');
-        }
-
-        if ($handle === false) {
-            $io->warning(sprintf(
-                'Unable to open the lock file "%s": this run is not protected against another one on this host.',
-                $this->lockFile
-            ));
-
-            return null;
-        }
-
-        if (!flock($handle, LOCK_EX | LOCK_NB)) {
-            fclose($handle);
-
-            throw new InvalidArgumentException('Another ibexa:maintenance-mode run is in progress on this host. Run one command at a time.');
-        }
-
-        return $handle;
-    }
-
-    /**
-     * @param resource|null $handle
-     */
-    private function releaseLock($handle): void
-    {
-        if ($handle === null) {
-            return;
-        }
-
-        flock($handle, LOCK_UN);
-        fclose($handle);
     }
 }

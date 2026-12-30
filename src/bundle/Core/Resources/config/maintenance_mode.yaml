@@ -54,4 +54,3 @@ services:
     Ibexa\Bundle\Core\Command\MaintenanceModeCommand:
         arguments:
             $repositories: '%ibexa.repositories%'
-            $lockFile: '%kernel.project_dir%/var/maintenance-mode.lock'

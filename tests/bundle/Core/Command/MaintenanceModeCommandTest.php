@@ -47,8 +47,6 @@ final class MaintenanceModeCommandTest extends TestCase
         'b2b_site' => ['b2b_group', 'b2b'],
     ];
 
-    private string $lockFile;
-
     /** @var array<array{string[], array<string, string>}> arguments and environment of each child run */
     private array $childRuns = [];
 
@@ -57,14 +55,8 @@ final class MaintenanceModeCommandTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->lockFile = (string)tempnam(sys_get_temp_dir(), 'ibexa-mm-lock-');
         $this->childRuns = [];
         $this->childResults = [];
-    }
-
-    protected function tearDown(): void
-    {
-        @unlink($this->lockFile);
     }
 
     /**
@@ -277,7 +269,7 @@ final class MaintenanceModeCommandTest extends TestCase
     }
 
     /**
-     * B12, C9.
+     * B12.
      *
      * @dataProvider provideStatuses
      *
@@ -285,13 +277,9 @@ final class MaintenanceModeCommandTest extends TestCase
      */
     public function testStatusOutput(
         MaintenanceModeStatus $status,
-        bool $cacheConsistent,
         array $expectedTexts
     ): void {
-        $service = $this->createServiceWithStatus($status);
-        $service->method('isCacheConsistent')->willReturn($cacheConsistent);
-
-        $tester = $this->createTester($service);
+        $tester = $this->createTester($this->createServiceWithStatus($status));
 
         $tester->execute(['action' => 'status']);
         $display = $this->getDisplay($tester);
@@ -301,35 +289,26 @@ final class MaintenanceModeCommandTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{MaintenanceModeStatus, bool, string[]}>
+     * @return iterable<string, array{MaintenanceModeStatus, string[]}>
      */
     public function provideStatuses(): iterable
     {
-        yield 'inactive' => [new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE), true, ['Maintenance mode is inactive.']];
+        yield 'inactive' => [new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE), ['Maintenance mode is inactive.']];
         yield 'scheduled' => [
             new MaintenanceModeStatus(new MaintenanceModeFlag(['admin'], new DateTimeImmutable('2030-01-01T00:00:00+00:00')), MaintenanceModeFlag::STATE_SCHEDULED),
-            true,
             ['Maintenance mode is scheduled.', 'admin', '2030-01-01T00:00:00+00:00'],
         ];
         yield 'active for all' => [
             new MaintenanceModeStatus(new MaintenanceModeFlag(null, null, null, 'hash'), MaintenanceModeFlag::STATE_ACTIVE),
-            true,
             ['Maintenance mode is active.', 'all SiteAccesses', 'set'],
         ];
         yield 'unreadable' => [
             new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_UNREADABLE, 'Connection refused'),
-            true,
             ['Unable to read the maintenance mode state, treated as no maintenance: Connection refused'],
         ];
         yield 'unknown target' => [
             new MaintenanceModeStatus(new MaintenanceModeFlag(['sitee']), MaintenanceModeFlag::STATE_ACTIVE),
-            true,
             ['Unknown target(s), matching no SiteAccess: sitee.'],
-        ];
-        yield 'C9 cache copy differs' => [
-            new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE),
-            false,
-            ['The cached copy of the state differs from the stored one'],
         ];
     }
 
@@ -631,71 +610,6 @@ final class MaintenanceModeCommandTest extends TestCase
         self::assertStringContainsString('None of the targets is a SiteAccess of repository "default"', $this->getDisplay($tester));
     }
 
-    public function testStatusSaysWhenTheCachedCopyCannotBeCompared(): void
-    {
-        $service = $this->createServiceWithStatus(new MaintenanceModeStatus(new MaintenanceModeFlag(), MaintenanceModeFlag::STATE_ACTIVE));
-        $service->method('isCacheConsistent')->willThrowException(new RuntimeException('Connection refused'));
-
-        $tester = $this->createTester($service);
-
-        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'status']));
-        self::assertStringContainsString('Unable to compare the cached copy with the stored state: Connection refused', $this->getDisplay($tester));
-    }
-
-    /**
-     * A lock file owned by another user is still locked through a read-only handle.
-     */
-    public function testReadOnlyLockFileStillStopsASecondRun(): void
-    {
-        $service = $this->createMock(MaintenanceModeServiceInterface::class);
-        $service->expects(self::never())->method('enable');
-
-        chmod($this->lockFile, 0444);
-        $handle = fopen($this->lockFile, 'r');
-        self::assertNotFalse($handle);
-        flock($handle, LOCK_EX);
-
-        try {
-            self::assertSame(Command::FAILURE, $this->createTester($service)->execute(['action' => 'enable']));
-        } finally {
-            flock($handle, LOCK_UN);
-            fclose($handle);
-            chmod($this->lockFile, 0644);
-        }
-    }
-
-    public function testUnopenableLockFileIsReported(): void
-    {
-        $passedOptions = null;
-        $tester = new CommandTester($this->createCommand($this->createServiceExpectingEnable($passedOptions), ['default'], null, '/nonexistent-directory/maintenance-mode.lock'));
-
-        self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'enable']));
-        self::assertStringContainsString('this run is not protected against another one on this host', $this->getDisplay($tester));
-    }
-
-    /**
-     * B17: a second run on the same host stops while the first one holds the lock.
-     */
-    public function testSecondRunStopsWhileTheFirstHoldsTheLock(): void
-    {
-        $service = $this->createMock(MaintenanceModeServiceInterface::class);
-        $service->expects(self::never())->method('enable');
-
-        $handle = fopen($this->lockFile, 'c');
-        self::assertNotFalse($handle);
-        flock($handle, LOCK_EX);
-
-        try {
-            $tester = $this->createTester($service);
-
-            self::assertSame(Command::FAILURE, $tester->execute(['action' => 'enable']));
-            self::assertStringContainsString('Another ibexa:maintenance-mode run is in progress on this host.', $this->getDisplay($tester));
-        } finally {
-            flock($handle, LOCK_UN);
-            fclose($handle);
-        }
-    }
-
     /**
      * @param string[] $repositories
      */
@@ -712,8 +626,7 @@ final class MaintenanceModeCommandTest extends TestCase
     private function createCommand(
         MaintenanceModeServiceInterface $service,
         array $repositories = ['default'],
-        ?SiteAccessServiceInterface $siteAccessService = null,
-        ?string $lockFile = null
+        ?SiteAccessServiceInterface $siteAccessService = null
     ): MaintenanceModeCommand {
         $siteAccessService = $siteAccessService ?? $this->createSiteAccessService();
 
@@ -740,8 +653,7 @@ final class MaintenanceModeCommandTest extends TestCase
             $service,
             new TargetResolver($siteAccessService, $configResolver, $repositoryConfigurationProvider),
             $runner,
-            array_fill_keys($repositories, []),
-            $lockFile ?? $this->lockFile
+            array_fill_keys($repositories, [])
         );
         // Added to every command by the application, see ConsoleCommandListener.
         $command->getDefinition()->addOption(new InputOption('siteaccess', null, InputOption::VALUE_OPTIONAL));
