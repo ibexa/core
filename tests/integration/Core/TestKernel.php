@@ -10,6 +10,7 @@ namespace Ibexa\Tests\Integration\Core;
 
 use DAMA\DoctrineTestBundle\DAMADoctrineTestBundle;
 use Doctrine\Bundle\MigrationsBundle\DoctrineMigrationsBundle;
+use Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber;
 use Ibexa\Bundle\DoctrineMigrations\IbexaDoctrineMigrationsBundle;
 use Ibexa\Bundle\Test\Core\IbexaTestCoreBundle;
 use Ibexa\Contracts\Core\Persistence\Handler;
@@ -18,8 +19,10 @@ use Ibexa\Contracts\Core\Repository\TrashService;
 use Ibexa\Contracts\Core\Test\IbexaTestKernel;
 use Ibexa\Contracts\Core\Test\Persistence\Fixture\YamlFixture;
 use Ibexa\Contracts\Test\Core\IbexaTestKernel as BaseIbexaTestKernel;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Loads the same fixture set {@see IbexaTestKernel} (the package-internal
@@ -61,6 +64,15 @@ final class TestKernel extends BaseIbexaTestKernel
         yield TrashService::class;
         yield BookmarkService::class;
         yield Handler::class;
+        yield MaintenanceModeServiceInterface::class;
+        yield MaintenanceModeSubscriber::class;
+    }
+
+    protected static function getExposedServicesById(): iterable
+    {
+        yield from parent::getExposedServicesById();
+
+        yield 'event_dispatcher' => EventDispatcherInterface::class;
     }
 
     public function getFixtures(): iterable
