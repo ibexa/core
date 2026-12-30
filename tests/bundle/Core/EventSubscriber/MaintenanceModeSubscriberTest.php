@@ -48,7 +48,6 @@ final class MaintenanceModeSubscriberTest extends TestCase
         $this->debug = true;
         $this->flag = new MaintenanceModeFlag();
         $this->config = [
-            'maintenance_mode.response_code' => 503,
             'maintenance_mode.retry_after' => 3600,
             'maintenance_mode.show_end_date' => false,
             'maintenance_mode.template' => 'maintenance.twig',
@@ -155,16 +154,6 @@ final class MaintenanceModeSubscriberTest extends TestCase
         yield 'end date shown' => [$until, true, '1800', true];
         yield 'no end date, hidden' => [null, false, '3600', false];
         yield 'no end date, shown' => [null, true, '3600', false];
-    }
-
-    public function testUsesTheConfiguredResponseCode(): void
-    {
-        $this->config['maintenance_mode.response_code'] = 500;
-
-        $response = $this->handle($this->createRequest('/products'))->getResponse();
-
-        self::assertNotNull($response);
-        self::assertSame(500, $response->getStatusCode());
     }
 
     /**
@@ -415,7 +404,7 @@ final class MaintenanceModeSubscriberTest extends TestCase
                 return new Response(
                     'web page for ' . $parameters->getSiteAccessName() . ' using ' . $parameters->getTemplate()
                         . ($parameters->getUntil() !== null ? ' until ' . $parameters->getUntil()->format(DATE_ATOM) : ''),
-                    $parameters->getStatusCode(),
+                    Response::HTTP_SERVICE_UNAVAILABLE,
                     ['Content-Type' => 'text/html']
                 );
             }
