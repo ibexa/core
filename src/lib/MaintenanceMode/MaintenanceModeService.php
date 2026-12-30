@@ -55,7 +55,7 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         $this->logger = $logger;
     }
 
-    public function enable(MaintenanceModeOptions $options): ?MaintenanceModeFlag
+    public function enable(MaintenanceModeOptions $options): EnableResult
     {
         $this->targetResolver->validate($options->getTargets());
         $this->assertValidOptions($options);
@@ -72,11 +72,16 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         // Whatever was there is overwritten anyway.
         $replaced = $this->readIgnoringFailures();
 
+        // A purge was asked for explicitly, so it is not skipped even when nothing else changes.
+        if ($replaced !== null && $replaced->equals($flag) && !$options->shouldPurge()) {
+            return new EnableResult($replaced, false);
+        }
+
         $this->storage->write($flag);
 
         $this->dispatchChanged($replaced, $flag, $options->shouldPurge());
 
-        return $replaced;
+        return new EnableResult($replaced, true);
     }
 
     public function assertValidOptions(MaintenanceModeOptions $options): void

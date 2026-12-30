@@ -181,9 +181,10 @@ final class MaintenanceModeServiceTest extends TestCase
         $previous = $storage->getFlag();
         $this->storage = $storage;
 
-        $replaced = $this->createService()->enable(new MaintenanceModeOptions(['site']));
+        $result = $this->createService()->enable(new MaintenanceModeOptions(['site']));
 
-        self::assertSame($expectReplaced ? $previous : null, $replaced);
+        self::assertTrue($result->isChanged());
+        self::assertSame($expectReplaced ? $previous : null, $result->getReplaced());
         self::assertNotNull($this->storage->getFlag());
         self::assertSame(['site'], $this->storage->getFlag()->getTargets());
 
@@ -200,6 +201,45 @@ final class MaintenanceModeServiceTest extends TestCase
         yield 'nothing stored' => [new InMemoryStorage(), false];
         yield 'previous flag' => [new InMemoryStorage(new MaintenanceModeFlag(['admin'])), true];
         yield 'unreadable value is overwritten' => [InMemoryStorage::unreadable(), false];
+    }
+
+    /**
+     * Enabling what is already stored writes nothing and dispatches nothing, unless a purge is asked for.
+     *
+     * @dataProvider provideRepeatedEnables
+     */
+    public function testEnableSkipsUnchangedMaintenance(
+        MaintenanceModeFlag $stored,
+        MaintenanceModeOptions $options,
+        bool $expectChanged
+    ): void {
+        $this->storage = new InMemoryStorage($stored);
+
+        $result = $this->createService()->enable($options);
+
+        self::assertSame($expectChanged, $result->isChanged());
+        self::assertSame($stored, $result->getReplaced());
+        self::assertSame($expectChanged, $this->storage->getFlag() !== $stored, 'The flag is written only when something changed.');
+        self::assertCount($expectChanged ? 1 : 0, $this->dispatchedEvents);
+    }
+
+    /**
+     * @return iterable<string, array{MaintenanceModeFlag, MaintenanceModeOptions, bool}>
+     */
+    public function provideRepeatedEnables(): iterable
+    {
+        $until = new DateTimeImmutable('2026-12-20 14:00:00');
+
+        yield 'same maintenance' => [new MaintenanceModeFlag(['site', 'admin'], null, $until), new MaintenanceModeOptions(['site', 'admin'], null, $until), false];
+        yield 'same targets in another order' => [new MaintenanceModeFlag(['site', 'admin']), new MaintenanceModeOptions(['admin', 'site']), false];
+        yield 'same end in another time zone' => [
+            new MaintenanceModeFlag(null, null, $until),
+            new MaintenanceModeOptions(null, null, new DateTimeImmutable('2026-12-20 15:00:00+01:00')),
+            false,
+        ];
+        yield 'same maintenance with a purge' => [new MaintenanceModeFlag(), new MaintenanceModeOptions(null, null, null, true), true];
+        yield 'other end' => [new MaintenanceModeFlag(null, null, $until), new MaintenanceModeOptions(null, null, $until->modify('+1 hour')), true];
+        yield 'other targets' => [new MaintenanceModeFlag(['site']), new MaintenanceModeOptions(['admin']), true];
     }
 
     /**
