@@ -24,7 +24,6 @@ use Symfony\Component\Config\Definition\Builder\NodeBuilder;
  *      default: # configuration per siteaccess or siteaccess group
  *          maintenance_mode:
  *              allowed_ips: ['203.0.113.0/24']
- *              response_code: 503
  *              retry_after: 3600
  *              show_end_date: false
  *              template: '@IbexaCore/maintenance/maintenance.html.twig'
@@ -41,7 +40,6 @@ final class MaintenanceMode extends AbstractParser
 {
     private const KEYS = [
         'allowed_ips',
-        'response_code',
         'retry_after',
         'show_end_date',
         'template',
@@ -63,11 +61,6 @@ final class MaintenanceMode extends AbstractParser
                         ->example(['203.0.113.10', '198.51.100.0/24'])
                         ->scalarPrototype()->end()
                     ->end()
-                    ->integerNode('response_code')
-                        ->info('HTTP status code of the maintenance response.')
-                        ->min(400)
-                        ->max(599)
-                    ->end()
                     ->integerNode('retry_after')
                         ->info('Retry-After value in seconds, used when there is no end date or it is not shown.')
                         ->min(0)
@@ -84,14 +77,15 @@ final class MaintenanceMode extends AbstractParser
                     ->booleanNode('block_graphql')
                         ->info('Whether GraphQL requests get the maintenance response. Set to false to keep GraphQL available during maintenance.')
                     ->end()
-                    ->arrayNode('excluded_paths')
+                    // A variable node, not an array node: an array node would get an empty list when the key is
+                    // not set, which would replace the list inherited from another scope. An empty list set
+                    // explicitly still clears it.
+                    ->variableNode('excluded_paths')
                         ->info('Regular expressions (without delimiters) of paths that are never in maintenance.')
                         ->example(['^/health', '^/api/ibexa/[^/]+/user/sessions'])
-                        ->scalarPrototype()
-                            ->validate()
-                                ->ifTrue(static fn ($pattern): bool => !self::isValidPattern((string)$pattern))
-                                ->thenInvalid('Invalid regular expression in maintenance_mode.excluded_paths: %s.')
-                            ->end()
+                        ->validate()
+                            ->ifTrue(static fn ($patterns): bool => !self::isListOfValidPatterns($patterns))
+                            ->thenInvalid('maintenance_mode.excluded_paths must be a list of valid regular expressions: %s.')
                         ->end()
                     ->end()
                     ->scalarNode('rest_path_pattern')
@@ -110,6 +104,24 @@ final class MaintenanceMode extends AbstractParser
                     ->end()
                 ->end()
             ->end();
+    }
+
+    /**
+     * @param mixed $patterns
+     */
+    private static function isListOfValidPatterns($patterns): bool
+    {
+        if (!is_array($patterns)) {
+            return false;
+        }
+
+        foreach ($patterns as $pattern) {
+            if (!is_string($pattern) || !self::isValidPattern($pattern)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

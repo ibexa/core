@@ -176,7 +176,6 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
         $response = $this->renderers[$type]->render(
             $request,
             new ResponseParameters(
-                (int)$this->getParameter('response_code', $scope),
                 $retryAfter,
                 $until,
                 $scope,

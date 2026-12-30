@@ -84,7 +84,7 @@ final class WebResponseRenderer implements ResponseRendererInterface
 
         return new Response(
             $content,
-            $parameters->getStatusCode(),
+            Response::HTTP_SERVICE_UNAVAILABLE,
             ['Content-Type' => 'text/html; charset=UTF-8']
         );
     }
