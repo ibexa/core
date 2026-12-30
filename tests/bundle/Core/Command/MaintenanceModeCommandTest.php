@@ -19,7 +19,6 @@ use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeStatus;
-use Ibexa\Core\MaintenanceMode\RepositoryResolver;
 use Ibexa\Core\MaintenanceMode\TargetResolver;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
@@ -340,7 +339,7 @@ final class MaintenanceModeCommandTest extends TestCase
         $failingSiteAccessService = $this->createStub(SiteAccessServiceInterface::class);
         $failingSiteAccessService->method('getAll')->willThrowException(new RuntimeException('Connection refused'));
 
-        $tester = new CommandTester($this->createCommand($service, ['default'], new TargetResolver($failingSiteAccessService)));
+        $tester = new CommandTester($this->createCommand($service, ['default'], $failingSiteAccessService));
 
         self::assertSame(Command::SUCCESS, $tester->execute(['action' => 'status']));
         self::assertStringNotContainsString('Unknown target', $tester->getDisplay());
@@ -713,10 +712,10 @@ final class MaintenanceModeCommandTest extends TestCase
     private function createCommand(
         MaintenanceModeServiceInterface $service,
         array $repositories = ['default'],
-        ?TargetResolver $targetResolver = null,
+        ?SiteAccessServiceInterface $siteAccessService = null,
         ?string $lockFile = null
     ): MaintenanceModeCommand {
-        $siteAccessService = $this->createSiteAccessService();
+        $siteAccessService = $siteAccessService ?? $this->createSiteAccessService();
 
         $configResolver = $this->createStub(ConfigResolverInterface::class);
         $configResolver->method('getParameter')->willReturnCallback(
@@ -739,8 +738,7 @@ final class MaintenanceModeCommandTest extends TestCase
 
         $command = new MaintenanceModeCommand(
             $service,
-            $targetResolver ?? new TargetResolver($siteAccessService),
-            new RepositoryResolver($siteAccessService, $configResolver, $repositoryConfigurationProvider),
+            new TargetResolver($siteAccessService, $configResolver, $repositoryConfigurationProvider),
             $runner,
             array_fill_keys($repositories, []),
             $lockFile ?? $this->lockFile

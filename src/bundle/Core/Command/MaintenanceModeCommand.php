@@ -16,7 +16,6 @@ use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeStatus;
-use Ibexa\Core\MaintenanceMode\RepositoryResolver;
 use Ibexa\Core\MaintenanceMode\TargetResolver;
 use InvalidArgumentException;
 use RuntimeException;
@@ -72,8 +71,6 @@ final class MaintenanceModeCommand extends Command
 
     private TargetResolver $targetResolver;
 
-    private RepositoryResolver $repositoryResolver;
-
     private ChildProcessRunnerInterface $childProcessRunner;
 
     /** @var string[] */
@@ -88,14 +85,12 @@ final class MaintenanceModeCommand extends Command
     public function __construct(
         MaintenanceModeServiceInterface $maintenanceModeService,
         TargetResolver $targetResolver,
-        RepositoryResolver $repositoryResolver,
         ChildProcessRunnerInterface $childProcessRunner,
         array $repositories,
         string $lockFile
     ) {
         $this->maintenanceModeService = $maintenanceModeService;
         $this->targetResolver = $targetResolver;
-        $this->repositoryResolver = $repositoryResolver;
         $this->childProcessRunner = $childProcessRunner;
         $this->repositoryAliases = array_map('strval', array_keys($repositories));
         $this->lockFile = $lockFile;
@@ -233,7 +228,7 @@ final class MaintenanceModeCommand extends Command
             $this->assertTargetsInCurrentRepository($request['targets']);
             $io->note(sprintf(
                 'Only repository "%s", of the SiteAccess given with --siteaccess, is used.',
-                $this->repositoryResolver->getCurrentRepositoryAlias()
+                $this->targetResolver->getCurrentRepositoryAlias()
             ));
         }
 
@@ -268,10 +263,10 @@ final class MaintenanceModeCommand extends Command
             return;
         }
 
-        if (array_intersect($this->targetResolver->expand($targets), $this->repositoryResolver->getSiteAccessNamesOfCurrentRepository()) === []) {
+        if (array_intersect($this->targetResolver->expand($targets), $this->targetResolver->getSiteAccessNamesOfCurrentRepository()) === []) {
             throw new InvalidArgumentException(sprintf(
                 'None of the targets is a SiteAccess of repository "%s", the repository of the SiteAccess given with --siteaccess.',
-                $this->repositoryResolver->getCurrentRepositoryAlias()
+                $this->targetResolver->getCurrentRepositoryAlias()
             ));
         }
     }
@@ -287,7 +282,7 @@ final class MaintenanceModeCommand extends Command
 
         $withoutSiteAccess = array_diff(
             $this->repositoryAliases,
-            array_keys($this->repositoryResolver->getSiteAccessNamesByRepository())
+            array_keys($this->targetResolver->getSiteAccessNamesByRepository())
         );
         if ($withoutSiteAccess !== []) {
             $io->note(sprintf(
@@ -359,7 +354,7 @@ final class MaintenanceModeCommand extends Command
      */
     private function getRepositoriesToChange(?array $targets): array
     {
-        $siteAccessNamesByRepository = $this->repositoryResolver->getSiteAccessNamesByRepository();
+        $siteAccessNamesByRepository = $this->targetResolver->getSiteAccessNamesByRepository();
         if ($targets === null) {
             return $siteAccessNamesByRepository;
         }
