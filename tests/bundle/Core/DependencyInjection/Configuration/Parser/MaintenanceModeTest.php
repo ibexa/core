@@ -43,7 +43,6 @@ final class MaintenanceModeTest extends AbstractParserTestCase
     {
         $this->load();
 
-        $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 503, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 3600, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.show_end_date', false, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue(
@@ -64,7 +63,6 @@ final class MaintenanceModeTest extends AbstractParserTestCase
             'system' => [
                 'ibexa_demo_site' => [
                     'maintenance_mode' => [
-                        'response_code' => 502,
                         'retry_after' => 120,
                         'show_end_date' => true,
                         'template' => 'maintenance/custom.html.twig',
@@ -78,7 +76,6 @@ final class MaintenanceModeTest extends AbstractParserTestCase
             ],
         ]);
 
-        $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 502, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 120, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.show_end_date', true, 'ibexa_demo_site');
         $this->assertConfigResolverParameterValue('maintenance_mode.template', 'maintenance/custom.html.twig', 'ibexa_demo_site');
@@ -110,6 +107,7 @@ final class MaintenanceModeTest extends AbstractParserTestCase
     public function provideInvalidPatterns(): iterable
     {
         yield 'excluded path' => [['excluded_paths' => ['^/health', '(unclosed']], '(unclosed'];
+        yield 'excluded paths not a list' => [['excluded_paths' => '^/health'], 'must be a list'];
         yield 'rest path pattern' => [['rest_path_pattern' => '(rest'], '(rest'];
         yield 'graphql path pattern' => [['graphql_path_pattern' => '[a-'], '[a-'];
     }
@@ -125,6 +123,38 @@ final class MaintenanceModeTest extends AbstractParserTestCase
         ]);
 
         $this->assertConfigResolverParameterValue('maintenance_mode.retry_after', 30, 'ibexa_demo_site');
-        $this->assertConfigResolverParameterValue('maintenance_mode.response_code', 503, 'ibexa_demo_site');
+        $this->assertConfigResolverParameterValue('maintenance_mode.block_rest', true, 'ibexa_demo_site');
+    }
+
+    /**
+     * Setting another key for a SiteAccess must not drop a list inherited from the default scope.
+     *
+     * @dataProvider provideInheritedLists
+     *
+     * @param array<string, mixed> $siteAccessSettings
+     * @param string[] $expected
+     */
+    public function testInheritedListIsKeptUnlessOverridden(
+        array $siteAccessSettings,
+        array $expected
+    ): void {
+        $this->load([
+            'system' => [
+                'default' => ['maintenance_mode' => ['excluded_paths' => ['^/health']]],
+                'ibexa_demo_site' => ['maintenance_mode' => $siteAccessSettings],
+            ],
+        ]);
+
+        $this->assertConfigResolverParameterValue('maintenance_mode.excluded_paths', $expected, 'ibexa_demo_site');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string[]}>
+     */
+    public function provideInheritedLists(): iterable
+    {
+        yield 'other key set' => [['retry_after' => 30], ['^/health']];
+        yield 'overridden' => [['excluded_paths' => ['^/status']], ['^/status']];
+        yield 'cleared with an empty list' => [['excluded_paths' => []], []];
     }
 }

@@ -34,7 +34,7 @@ final class WebResponseRendererTest extends TestCase
 
         $response = $this->createRenderer($twig)->render(
             new Request(),
-            new ResponseParameters(503, 120, $until, 'site_fr', 'maintenance.twig')
+            new ResponseParameters(120, $until, 'site_fr', 'maintenance.twig')
         );
 
         self::assertSame(503, $response->getStatusCode());
@@ -50,7 +50,7 @@ final class WebResponseRendererTest extends TestCase
 
         $response = $this->createRenderer($twig)->render(
             new Request(),
-            new ResponseParameters(503, 120, null, 'site_unknown', 'maintenance.twig')
+            new ResponseParameters(120, null, 'site_unknown', 'maintenance.twig')
         );
 
         self::assertSame('none', $response->getContent());
@@ -66,7 +66,7 @@ final class WebResponseRendererTest extends TestCase
 
         $response = $this->createRenderer($twig, $logger)->render(
             new Request(),
-            new ResponseParameters(503, 120, null, 'site_fr', 'missing.twig')
+            new ResponseParameters(120, null, 'site_fr', 'missing.twig')
         );
 
         self::assertSame(503, $response->getStatusCode());

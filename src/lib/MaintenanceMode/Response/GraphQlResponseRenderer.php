@@ -25,7 +25,7 @@ final class GraphQlResponseRenderer implements ResponseRendererInterface
     ): Response {
         return new JsonResponse(
             ['errors' => [['message' => self::MESSAGE]]],
-            $parameters->getStatusCode()
+            Response::HTTP_SERVICE_UNAVAILABLE
         );
     }
 }
