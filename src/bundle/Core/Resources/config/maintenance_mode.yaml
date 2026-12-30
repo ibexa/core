@@ -12,6 +12,8 @@ services:
 
     Ibexa\Core\MaintenanceMode\Validator\ValidMaintenanceWindowValidator: ~
 
+    Ibexa\Core\MaintenanceMode\RequestTypeResolver: ~
+
     Ibexa\Core\MaintenanceMode\Storage\SettingStorage: ~
 
     Ibexa\Core\MaintenanceMode\Storage\StorageInterface: '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
@@ -19,3 +21,9 @@ services:
     Ibexa\Core\MaintenanceMode\MaintenanceModeService: ~
 
     Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface: '@Ibexa\Core\MaintenanceMode\MaintenanceModeService'
+
+    Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer: ~
+
+    Ibexa\Core\MaintenanceMode\Response\RestResponseRenderer: ~
+
+    Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer: ~
