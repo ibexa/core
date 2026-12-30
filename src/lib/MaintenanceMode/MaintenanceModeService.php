@@ -8,55 +8,92 @@ declare(strict_types=1);
 
 namespace Ibexa\Core\MaintenanceMode;
 
+use DateTimeImmutable;
 use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeDisabledEvent;
 use Ibexa\Contracts\Core\MaintenanceMode\Event\MaintenanceModeEnabledEvent;
-use Ibexa\Core\MaintenanceMode\Storage\ReadableStorageInterface;
 use Ibexa\Core\MaintenanceMode\Storage\StorageInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use InvalidArgumentException;
+use Psr\Log\LoggerInterface;
+use RuntimeException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Throwable;
 
 /**
  * @internal
  */
 final class MaintenanceModeService implements MaintenanceModeServiceInterface
 {
-    private ReadableStorageInterface $readStorage;
-
-    private StorageInterface $fileStorage;
-
-    private StorageInterface $settingStorage;
+    private StorageInterface $storage;
 
     private TargetResolver $targetResolver;
+
+    private RepositoryResolver $repositoryResolver;
 
     private ClockInterface $clock;
 
     private EventDispatcherInterface $eventDispatcher;
 
+    private LoggerInterface $logger;
+
     public function __construct(
-        ReadableStorageInterface $readStorage,
-        StorageInterface $fileStorage,
-        StorageInterface $settingStorage,
+        StorageInterface $storage,
         TargetResolver $targetResolver,
+        RepositoryResolver $repositoryResolver,
         ClockInterface $clock,
-        EventDispatcherInterface $eventDispatcher
+        EventDispatcherInterface $eventDispatcher,
+        LoggerInterface $logger
     ) {
-        $this->readStorage = $readStorage;
-        $this->fileStorage = $fileStorage;
-        $this->settingStorage = $settingStorage;
+        $this->storage = $storage;
         $this->targetResolver = $targetResolver;
+        $this->repositoryResolver = $repositoryResolver;
         $this->clock = $clock;
         $this->eventDispatcher = $eventDispatcher;
+        $this->logger = $logger;
     }
 
-    public function enable(MaintenanceModeOptions $options): void
+    public function enable(MaintenanceModeOptions $options): ?MaintenanceModeFlag
     {
         $this->targetResolver->validate($options->getTargets());
 
-        $now = $this->clock->now();
         $from = $options->getFrom();
         $until = $options->getUntil();
+        self::assertValidWindow($from, $until, $options->shouldPurge(), $this->clock->now());
 
+        $flag = new MaintenanceModeFlag(
+            $options->getTargets(),
+            $from,
+            $until,
+            null
+        );
+
+        try {
+            $replaced = $this->storage->read();
+        } catch (Throwable $e) {
+            // Whatever was there is overwritten anyway.
+            $replaced = null;
+        }
+
+        $this->storage->write($flag);
+
+        $this->eventDispatcher->dispatch(
+            new MaintenanceModeEnabledEvent($options->getTargets(), $from, $until, $options->shouldPurge())
+        );
+
+        return $replaced;
+    }
+
+    /**
+     * Also used by the command before it starts a process per repository, so an invalid window fails once, up front.
+     *
+     * @throws InvalidArgumentException when the window is invalid
+     */
+    public static function assertValidWindow(
+        ?DateTimeImmutable $from,
+        ?DateTimeImmutable $until,
+        bool $purge,
+        DateTimeImmutable $now
+    ): void {
         if ($from !== null && $until !== null && $until <= $from) {
             throw new InvalidArgumentException('The "until" date must be later than the "from" date.');
         }
@@ -65,60 +102,45 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
             throw new InvalidArgumentException('The "until" date must be in the future.');
         }
 
-        if ($options->shouldPurge() && $from !== null && $from > $now) {
+        if ($purge && $from !== null && $from > $now) {
             throw new InvalidArgumentException(
                 'Purging the HTTP cache cannot be combined with a future "from" date: '
                 . 'the cache would be purged before maintenance starts.'
             );
         }
-
-        $flag = new MaintenanceModeFlag(
-            $options->getTargets(),
-            $from,
-            $until,
-            null,
-            $options->useLockFile() ? MaintenanceModeFlag::SOURCE_FILE : MaintenanceModeFlag::SOURCE_SETTING
-        );
-
-        $this->getWritableStorage($options->useLockFile())->write($flag);
-
-        $this->eventDispatcher->dispatch(
-            new MaintenanceModeEnabledEvent($options->getTargets(), $from, $until, $options->shouldPurge())
-        );
     }
 
-    public function disable(
-        array $targets = [],
-        bool $useLockFile = false
-    ): void {
+    public function disable(?array $targets = null): bool
+    {
+        if ($targets === []) {
+            throw new InvalidArgumentException('Targets cannot be an empty list; use null for all SiteAccesses.');
+        }
+
         $this->targetResolver->validate($targets);
 
-        $storage = $this->getWritableStorage($useLockFile);
-        $flag = $storage->read();
-        if ($flag === null) {
-            return;
+        $changed = $targets === null ? $this->storage->delete() : $this->disableTargets($targets);
+
+        if ($changed) {
+            $this->eventDispatcher->dispatch(new MaintenanceModeDisabledEvent($targets, $this->getStatus()->isActive()));
         }
 
-        $remaining = [];
-        if ($targets !== []) {
-            $remaining = array_values(array_diff(
-                $this->targetResolver->expand($flag->getTargets()),
-                $this->targetResolver->expand($targets)
-            ));
-        }
-
-        if ($targets === [] || $remaining === []) {
-            $storage->delete();
-        } else {
-            $storage->write($flag->withTargets($remaining));
-        }
-
-        $this->eventDispatcher->dispatch(new MaintenanceModeDisabledEvent($targets));
+        return $changed;
     }
 
     public function getStatus(): MaintenanceModeStatus
     {
-        $flag = $this->readStorage->read();
+        try {
+            $flag = $this->storage->read();
+        } catch (Throwable $e) {
+            // Fails open: the Setting is unreadable when the database is down, and then the site cannot work anyway.
+            $this->logger->warning(
+                sprintf('Unable to read the maintenance mode state, treating it as disabled: %s', $e->getMessage()),
+                ['exception' => $e]
+            );
+
+            return new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_UNREADABLE, $e->getMessage());
+        }
+
         if ($flag === null) {
             return new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE);
         }
@@ -137,13 +159,48 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         return $this->targetResolver->matches($flag->getTargets(), $siteAccess) ? $flag : null;
     }
 
-    public function findFlag(): ?MaintenanceModeFlag
+    public function isCacheConsistent(): bool
     {
-        return $this->readStorage->read();
+        return $this->storage->isCacheConsistent();
     }
 
-    private function getWritableStorage(bool $useLockFile): StorageInterface
+    /**
+     * @param string[] $targets
+     */
+    private function disableTargets(array $targets): bool
     {
-        return $useLockFile ? $this->fileStorage : $this->settingStorage;
+        try {
+            $flag = $this->storage->read();
+        } catch (Throwable $e) {
+            throw new RuntimeException(
+                'Unable to read the stored maintenance state, so it cannot be narrowed to some targets. '
+                . 'Disable it entirely (without targets) instead. ' . $e->getMessage(),
+                0,
+                $e
+            );
+        }
+
+        if ($flag === null) {
+            return false;
+        }
+
+        // Only the SiteAccesses of this repository: the flag is read by them alone.
+        $covered = array_values(array_intersect(
+            $this->targetResolver->expand($flag->getTargets()),
+            $this->repositoryResolver->getSiteAccessNamesOfCurrentRepository()
+        ));
+        $remaining = array_values(array_diff($covered, $this->targetResolver->expand($targets)));
+
+        if (count($remaining) === count($covered)) {
+            return false;
+        }
+
+        if ($remaining === []) {
+            $this->storage->delete();
+        } else {
+            $this->storage->write($flag->withTargets($remaining));
+        }
+
+        return true;
     }
 }

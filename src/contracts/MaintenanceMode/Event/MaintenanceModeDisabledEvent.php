@@ -11,26 +11,43 @@ namespace Ibexa\Contracts\Core\MaintenanceMode\Event;
 use Symfony\Contracts\EventDispatcher\Event;
 
 /**
- * Dispatched after maintenance mode has been disabled, entirely or for some targets.
+ * Dispatched after maintenance mode has been disabled in one storage (the lock file or the Setting service), entirely
+ * or for some targets. Not dispatched when nothing changed.
  */
 final class MaintenanceModeDisabledEvent extends Event
 {
-    /** @var string[] */
-    private array $targets;
+    /** @var string[]|null */
+    private ?array $targets;
+
+    private bool $stillActive;
 
     /**
-     * @param string[] $targets SiteAccess and SiteAccess group names that were disabled, an empty array means all
+     * @param string[]|null $targets SiteAccess and SiteAccess group names that were disabled, null means all
+     * @param bool $stillActive whether maintenance is still active after this change, in the other storage or for
+     *                          targets that were not disabled
      */
-    public function __construct(array $targets)
-    {
+    public function __construct(
+        ?array $targets,
+        bool $stillActive
+    ) {
         $this->targets = $targets;
+        $this->stillActive = $stillActive;
     }
 
     /**
-     * @return string[]
+     * @return string[]|null null means all SiteAccesses
      */
-    public function getTargets(): array
+    public function getTargets(): ?array
     {
         return $this->targets;
+    }
+
+    /**
+     * Whether some SiteAccess is still in maintenance after this change. A listener that acts on the end of
+     * maintenance (e.g. warming up a cache) should do nothing while this is true.
+     */
+    public function isStillActive(): bool
+    {
+        return $this->stillActive;
     }
 }
