@@ -16,6 +16,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation\MemberOfLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Limitation\MemberOfLimitationType;
 use Ibexa\Core\Repository\Values\Content\Content;
 use Ibexa\Core\Repository\Values\Content\VersionInfo;
@@ -34,7 +35,8 @@ final class MemberOfLimitationTypeTest extends Base
         parent::setUp();
 
         $this->limitationType = new MemberOfLimitationType(
-            $this->getPersistenceMock()
+            $this->getPersistenceMock(),
+            new LimitationValueValidator()
         );
     }
 
@@ -192,7 +194,7 @@ final class MemberOfLimitationTypeTest extends Base
                 ->willReturn($locationHandlerMock);
         }
 
-        $value = (new MemberOfLimitationType($this->getPersistenceMock()))->evaluate(
+        $value = (new MemberOfLimitationType($this->getPersistenceMock(), new LimitationValueValidator()))->evaluate(
             $limitation,
             $this->getUserMock(),
             $object
@@ -401,7 +403,7 @@ final class MemberOfLimitationTypeTest extends Base
             ->method('locationHandler')
             ->willReturn($locationHandlerMock);
 
-        $value = (new MemberOfLimitationType($this->getPersistenceMock()))->evaluate(
+        $value = (new MemberOfLimitationType($this->getPersistenceMock(), new LimitationValueValidator()))->evaluate(
             $limitation,
             $this->getUserMock(),
             $object

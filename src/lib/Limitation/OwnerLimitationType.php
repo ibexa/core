@@ -7,7 +7,9 @@
 
 namespace Ibexa\Core\Limitation;
 
+use Ibexa\Contracts\Core\FieldType\ValidationError;
 use Ibexa\Contracts\Core\Limitation\Type as SPILimitationTypeInterface;
+use Ibexa\Contracts\Core\Persistence\Handler as SPIPersistenceHandler;
 use Ibexa\Contracts\Core\Repository\Exceptions\NotImplementedException;
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
 use Ibexa\Contracts\Core\Repository\Values\Content\ContentCreateStruct;
@@ -22,13 +24,22 @@ use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\BadStateException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentException;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
-use Ibexa\Core\FieldType\ValidationError;
 
 /**
  * OwnerLimitation is a Content limitation.
  */
 class OwnerLimitationType extends AbstractPersistenceLimitationType implements SPILimitationTypeInterface
 {
+    private LimitationValueValidator $limitationValueValidator;
+
+    public function __construct(
+        SPIPersistenceHandler $persistence,
+        LimitationValueValidator $limitationValueValidator
+    ) {
+        parent::__construct($persistence);
+        $this->limitationValueValidator = $limitationValueValidator;
+    }
+
     /**
      * Accepts a Limitation value and checks for structural validity.
      *
@@ -46,14 +57,7 @@ class OwnerLimitationType extends AbstractPersistenceLimitationType implements S
             throw new InvalidArgumentType('$limitationValue->limitationValues', 'array', $limitationValue->limitationValues);
         }
 
-        foreach ($limitationValue->limitationValues as $key => $value) {
-            // Cast integers passed as string to int
-            if (is_string($value) && ctype_digit($value)) {
-                $limitationValue->limitationValues[$key] = (int)$value;
-            } elseif (!is_int($value)) {
-                throw new InvalidArgumentType("\$limitationValue->limitationValues[{$key}]", 'int', $value);
-            }
-        }
+        $this->limitationValueValidator->acceptIntValues($limitationValue);
     }
 
     /**
@@ -63,25 +67,11 @@ class OwnerLimitationType extends AbstractPersistenceLimitationType implements S
      *
      * @param APILimitationValue $limitationValue
      *
-     * @return \Ibexa\Contracts\Core\FieldType\ValidationError[]
+     * @return list<ValidationError>
      */
     public function validate(APILimitationValue $limitationValue)
     {
-        $validationErrors = [];
-        foreach ($limitationValue->limitationValues as $key => $value) {
-            if ($value !== 1 && $value !== 2) {
-                $validationErrors[] = new ValidationError(
-                    "limitationValues[%key%] => '%value%' must be either 1 (owner) or 2 (session)",
-                    null,
-                    [
-                        '%value%' => $value,
-                        '%key%' => $key,
-                    ]
-                );
-            }
-        }
-
-        return $validationErrors;
+        return $this->limitationValueValidator->validateOwnerValues($limitationValue);
     }
 
     /**

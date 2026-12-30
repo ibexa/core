@@ -16,6 +16,7 @@ use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion\ObjectStateId
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion\Operator;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Limitation\ObjectStateLimitationType;
 use Ibexa\Core\Repository\Values\Content\ContentCreateStruct;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -81,7 +82,7 @@ class ObjectStateLimitationTypeTest extends Base
      */
     public function testConstruct()
     {
-        return new ObjectStateLimitationType($this->getPersistenceMock());
+        return new ObjectStateLimitationType($this->getPersistenceMock(), new LimitationValueValidator());
     }
 
     /**

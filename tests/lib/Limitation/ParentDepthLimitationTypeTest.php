@@ -17,6 +17,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation;
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ParentDepthLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Limitation\ParentDepthLimitationType;
 use Ibexa\Core\Repository\Values\Content\ContentCreateStruct;
 use Ibexa\Core\Repository\Values\Content\Location;
@@ -53,7 +54,7 @@ class ParentDepthLimitationTypeTest extends Base
      */
     public function testConstruct()
     {
-        return new ParentDepthLimitationType($this->getPersistenceMock());
+        return new ParentDepthLimitationType($this->getPersistenceMock(), new LimitationValueValidator());
     }
 
     /**

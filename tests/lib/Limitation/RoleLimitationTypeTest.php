@@ -17,6 +17,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation\UserRoleLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\InvalidArgumentType;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Limitation\RoleLimitationType;
 use Ibexa\Core\Repository\Values\Content\Content;
 use Ibexa\Core\Repository\Values\Content\VersionInfo;
@@ -35,7 +36,8 @@ final class RoleLimitationTypeTest extends Base
         parent::setUp();
 
         $this->limitationType = new RoleLimitationType(
-            $this->getPersistenceMock()
+            $this->getPersistenceMock(),
+            new LimitationValueValidator()
         );
     }
 
@@ -196,7 +198,7 @@ final class RoleLimitationTypeTest extends Base
                 ->willReturn($locationHandlerMock);
         }
 
-        $value = (new RoleLimitationType($this->getPersistenceMock()))->evaluate(
+        $value = (new RoleLimitationType($this->getPersistenceMock(), new LimitationValueValidator()))->evaluate(
             $limitation,
             $this->getUserMock(),
             $object,

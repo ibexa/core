@@ -23,6 +23,7 @@ use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ObjectStateLimitation
 use Ibexa\Contracts\Core\Repository\Values\User\Limitation\ParentContentTypeLimitation;
 use Ibexa\Contracts\Core\Repository\Values\ValueObject;
 use Ibexa\Core\Base\Exceptions\NotFoundException;
+use Ibexa\Core\Limitation\LimitationValueValidator;
 use Ibexa\Core\Limitation\ParentContentTypeLimitationType;
 use Ibexa\Core\Repository\Values\Content\ContentCreateStruct;
 use Ibexa\Core\Repository\Values\Content\Location;
@@ -38,7 +39,7 @@ class ParentContentTypeLimitationTypeTest extends Base
      */
     public function testConstruct()
     {
-        return new ParentContentTypeLimitationType($this->getPersistenceMock());
+        return new ParentContentTypeLimitationType($this->getPersistenceMock(), new LimitationValueValidator());
     }
 
     /**
