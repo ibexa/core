@@ -18,14 +18,13 @@ use Ibexa\Core\MVC\Symfony\SiteAccess;
 interface MaintenanceModeServiceInterface
 {
     /**
-     * Enables maintenance mode, replacing the stored flag.
-     *
-     * @return MaintenanceModeFlag|null the flag that was replaced, null when there was none or it could not be read
+     * Enables maintenance mode, replacing the stored flag. When the same maintenance is already stored and no cache
+     * purge is asked for, nothing is written and no event is dispatched.
      *
      * @throws \InvalidArgumentException when the options are invalid
      * @throws \RuntimeException when the targets cannot be validated or the state cannot be stored
      */
-    public function enable(MaintenanceModeOptions $options): ?MaintenanceModeFlag;
+    public function enable(MaintenanceModeOptions $options): EnableResult;
 
     /**
      * Checks the options without the targets, which need the SiteAccess list. The command calls it once, before it
