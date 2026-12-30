@@ -16,7 +16,6 @@ use Ibexa\Bundle\Core\Command\MaintenanceModeCommand;
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
-use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeState;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeStatus;
@@ -24,6 +23,7 @@ use Ibexa\Core\MaintenanceMode\TargetResolver;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccessGroup;
+use InvalidArgumentException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
@@ -154,8 +154,51 @@ final class MaintenanceModeCommandTest extends TestCase
     {
         yield 'invalid date' => [['--from' => 'not a date'], '--from'];
         yield 'unknown target' => [['--target' => ['nope']], 'Unknown target(s): nope.'];
-        yield 'secret with a comma' => [['--secret' => 'open,sesame-please'], 'cannot contain commas'];
-        yield 'secret too short' => [['--secret' => 'short'], 'at least 16 characters'];
+    }
+
+    /**
+     * The options are checked once, before any repository process starts and before a generated secret is printed;
+     * the rules themselves are covered by MaintenanceModeServiceTest.
+     *
+     * @dataProvider provideInputRejectedByTheService
+     *
+     * @param array<string, mixed> $input
+     */
+    public function testInvalidOptionsFailBeforeAnyRepositoryProcessStarts(
+        array $input,
+        callable $isPassedOptions
+    ): void {
+        $service = $this->createMock(MaintenanceModeServiceInterface::class);
+        $service->expects(self::once())
+            ->method('assertValidOptions')
+            ->with(self::callback($isPassedOptions))
+            ->willThrowException(new InvalidArgumentException('Rejected by the validator.'));
+        $service->expects(self::never())->method('enable');
+
+        $tester = $this->createTester($service, ['default', 'b2b']);
+
+        self::assertSame(Command::FAILURE, $tester->execute(['action' => 'enable'] + $input));
+        self::assertStringContainsString('Rejected by the validator.', $this->getDisplay($tester));
+        self::assertStringNotContainsString('Bypass secret', $tester->getDisplay());
+        self::assertSame([], $this->childRuns);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, callable(MaintenanceModeOptions): bool}>
+     */
+    public function provideInputRejectedByTheService(): iterable
+    {
+        yield 'given secret' => [
+            ['--secret' => 'short'],
+            static fn (MaintenanceModeOptions $options): bool => $options->getSecret() === 'short',
+        ];
+        yield 'generated secret and a window' => [
+            ['--secret' => null, '--from' => '+2 hours', '--until' => '+1 hour', '--purge' => true],
+            static fn (MaintenanceModeOptions $options): bool => $options->getSecret() !== null
+                && $options->getFrom() !== null
+                && $options->getUntil() !== null
+                && $options->shouldPurge(),
+        ];
     }
 
     public function testSecretOptionDescriptionMentionsTheMinimumLength(): void
@@ -163,7 +206,7 @@ final class MaintenanceModeCommandTest extends TestCase
         $command = $this->createCommand($this->createStub(MaintenanceModeServiceInterface::class));
 
         self::assertStringContainsString(
-            'at least ' . MaintenanceModeService::MIN_SECRET_LENGTH . ' characters',
+            'at least ' . MaintenanceModeOptions::MIN_SECRET_LENGTH . ' characters',
             $command->getDefinition()->getOption('secret')->getDescription()
         );
     }
@@ -551,35 +594,6 @@ final class MaintenanceModeCommandTest extends TestCase
         foreach ($this->childRuns as [, $environment]) {
             self::assertSame([MaintenanceModeCommand::SECRET_ENVIRONMENT_VARIABLE => false], $environment);
         }
-    }
-
-    /**
-     * An invalid window fails once, before any repository is changed.
-     *
-     * @dataProvider provideInvalidWindows
-     *
-     * @param array<string, mixed> $input
-     */
-    public function testInvalidWindowFailsBeforeAnyChild(
-        array $input,
-        string $expectedMessage
-    ): void {
-        $tester = $this->createTester($this->createStub(MaintenanceModeServiceInterface::class), ['default', 'b2b']);
-
-        self::assertSame(Command::FAILURE, $tester->execute(['action' => 'enable', '--secret' => null] + $input));
-        self::assertSame([], $this->childRuns);
-        self::assertStringContainsString($expectedMessage, $this->getDisplay($tester));
-        self::assertStringNotContainsString('Bypass secret', $tester->getDisplay());
-    }
-
-    /**
-     * @return iterable<string, array{array<string, mixed>, string}>
-     */
-    public function provideInvalidWindows(): iterable
-    {
-        yield 'until in the past' => [['--until' => '-1 hour'], 'The "until" date must be in the future.'];
-        yield 'until before from' => [['--from' => '+2 hours', '--until' => '+1 hour'], 'must be later than the "from" date'];
-        yield 'purge with a future start' => [['--from' => '+1 hour', '--purge' => true], 'cannot be combined with a future "from" date'];
     }
 
     /**

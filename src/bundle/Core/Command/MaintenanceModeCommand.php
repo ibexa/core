@@ -13,7 +13,6 @@ use Exception;
 use Ibexa\Bundle\Core\Command\MaintenanceMode\ChildProcessRunnerInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
-use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeState;
 use Ibexa\Core\MaintenanceMode\TargetResolver;
@@ -110,7 +109,7 @@ final class MaintenanceModeCommand extends Command
                 'secret',
                 null,
                 InputOption::VALUE_OPTIONAL,
-                sprintf('Bypass token of at least %d characters; give the option without a value to generate a random one (recommended), which is printed once. Visit /_maintenance/<token> or send the X-Ibexa-Maintenance-Bypass header. Only its hash is stored (enable).', MaintenanceModeService::MIN_SECRET_LENGTH),
+                sprintf('Bypass token of at least %d characters; give the option without a value to generate a random one (recommended), which is printed once. Visit /_maintenance/<token> or send the X-Ibexa-Maintenance-Bypass header. Only its hash is stored (enable).', MaintenanceModeOptions::MIN_SECRET_LENGTH),
                 false
             )
             ->addOption('purge', null, InputOption::VALUE_NONE, 'Ask HTTP cache integrations to purge the cache. Cannot be combined with a future --from (enable).')
@@ -138,7 +137,8 @@ final class MaintenanceModeCommand extends Command
 
             $request = $this->createRunRequest($action, $input, $targets, $isChild);
             if ($action === self::ACTION_ENABLE) {
-                MaintenanceModeService::assertValidWindow($request['from'], $request['until'], $request['purge'], new DateTimeImmutable());
+                // Once, up front: an invalid window or secret must not fail in every repository process.
+                $this->maintenanceModeService->assertValidOptions($this->createOptions($request));
             }
 
             if ($isChild || $input->hasParameterOption('--siteaccess') || count($this->repositoryAliases) <= 1) {
@@ -186,10 +186,6 @@ final class MaintenanceModeCommand extends Command
                 $generated = true;
             } elseif (is_string($secretOption)) {
                 $secret = $secretOption;
-            }
-
-            if ($secret !== null) {
-                MaintenanceModeService::assertValidSecret($secret);
             }
         }
 
@@ -389,17 +385,25 @@ final class MaintenanceModeCommand extends Command
     /**
      * @param array{action: string, targets: string[]|null, from: DateTimeImmutable|null, until: DateTimeImmutable|null, secret: string|null, generated: bool, purge: bool} $request
      */
-    private function enable(
-        SymfonyStyle $io,
-        array $request
-    ): void {
-        $replaced = $this->maintenanceModeService->enable(new MaintenanceModeOptions(
+    private function createOptions(array $request): MaintenanceModeOptions
+    {
+        return new MaintenanceModeOptions(
             $request['targets'],
             $request['from'],
             $request['until'],
             $request['secret'],
             $request['purge']
-        ));
+        );
+    }
+
+    /**
+     * @param array{action: string, targets: string[]|null, from: DateTimeImmutable|null, until: DateTimeImmutable|null, secret: string|null, generated: bool, purge: bool} $request
+     */
+    private function enable(
+        SymfonyStyle $io,
+        array $request
+    ): void {
+        $replaced = $this->maintenanceModeService->enable($this->createOptions($request));
 
         $io->success('Maintenance mode enabled.');
 
