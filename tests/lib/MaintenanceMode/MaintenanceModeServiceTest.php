@@ -16,7 +16,7 @@ use Ibexa\Core\MaintenanceMode\ClockInterface;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
-use Ibexa\Core\MaintenanceMode\MaintenanceModeStatus;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeState;
 use Ibexa\Core\MaintenanceMode\TargetResolver;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\SiteAccessGroup;
@@ -106,11 +106,11 @@ final class MaintenanceModeServiceTest extends TestCase
      */
     public function provideStatusCases(): iterable
     {
-        yield 'nothing stored' => [new InMemoryStorage(), MaintenanceModeStatus::STATE_INACTIVE];
-        yield 'active' => [new InMemoryStorage(new MaintenanceModeFlag()), MaintenanceModeFlag::STATE_ACTIVE];
-        yield 'scheduled' => [new InMemoryStorage(new MaintenanceModeFlag(null, new DateTimeImmutable('2026-12-21'))), MaintenanceModeFlag::STATE_SCHEDULED];
-        yield 'expired' => [new InMemoryStorage(new MaintenanceModeFlag(null, null, new DateTimeImmutable('2026-12-19'))), MaintenanceModeFlag::STATE_EXPIRED];
-        yield 'unreadable' => [InMemoryStorage::unreadable(), MaintenanceModeStatus::STATE_UNREADABLE];
+        yield 'nothing stored' => [new InMemoryStorage(), MaintenanceModeState::INACTIVE];
+        yield 'active' => [new InMemoryStorage(new MaintenanceModeFlag()), MaintenanceModeState::ACTIVE];
+        yield 'scheduled' => [new InMemoryStorage(new MaintenanceModeFlag(null, new DateTimeImmutable('2026-12-21'))), MaintenanceModeState::SCHEDULED];
+        yield 'expired' => [new InMemoryStorage(new MaintenanceModeFlag(null, null, new DateTimeImmutable('2026-12-19'))), MaintenanceModeState::EXPIRED];
+        yield 'unreadable' => [InMemoryStorage::unreadable(), MaintenanceModeState::UNREADABLE];
     }
 
     public function testUnreadableStateIsLoggedAsWarningWithItsReason(): void

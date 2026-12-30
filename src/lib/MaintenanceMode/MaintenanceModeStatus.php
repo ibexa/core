@@ -15,13 +15,6 @@ namespace Ibexa\Core\MaintenanceMode;
  */
 final class MaintenanceModeStatus
 {
-    public const STATE_INACTIVE = 'inactive';
-
-    /**
-     * The Setting could not be read (e.g. the database is down and it is not cached): treated as no maintenance.
-     */
-    public const STATE_UNREADABLE = 'unreadable';
-
     private ?MaintenanceModeFlag $flag;
 
     private string $state;
@@ -29,7 +22,7 @@ final class MaintenanceModeStatus
     private ?string $error;
 
     /**
-     * @param string $state one of the STATE_* constants of this class and of MaintenanceModeFlag
+     * @param string $state one of the MaintenanceModeState constants
      */
     public function __construct(
         ?MaintenanceModeFlag $flag,
@@ -47,7 +40,7 @@ final class MaintenanceModeStatus
     }
 
     /**
-     * One of the STATE_* constants of this class and of MaintenanceModeFlag.
+     * One of the MaintenanceModeState constants.
      */
     public function getState(): string
     {
@@ -64,6 +57,6 @@ final class MaintenanceModeStatus
 
     public function isActive(): bool
     {
-        return $this->state === MaintenanceModeFlag::STATE_ACTIVE;
+        return $this->state === MaintenanceModeState::ACTIVE;
     }
 }
