@@ -28,8 +28,8 @@ interface MaintenanceModeServiceInterface
     public function enable(MaintenanceModeOptions $options): ?MaintenanceModeFlag;
 
     /**
-     * Disables maintenance mode for the given targets, or entirely. Disabling entirely never reads the stored state,
-     * so it also removes a value that cannot be read.
+     * Disables maintenance mode for the given targets, or entirely. Disabling entirely reads the stored state only
+     * for the event and ignores read failures, so it also removes a value that cannot be read.
      *
      * @param string[]|null $targets SiteAccess and SiteAccess group names, null means all
      *

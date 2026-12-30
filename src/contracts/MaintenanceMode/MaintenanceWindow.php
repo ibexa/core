@@ -6,15 +6,16 @@
  */
 declare(strict_types=1);
 
-namespace Ibexa\Contracts\Core\MaintenanceMode\Event;
+namespace Ibexa\Contracts\Core\MaintenanceMode;
 
 use DateTimeImmutable;
-use Symfony\Contracts\EventDispatcher\Event;
 
 /**
- * Dispatched after maintenance mode has been enabled.
+ * Stored maintenance of one repository: which SiteAccesses, and within which time window.
+ *
+ * Stored is not the same as active: with a future "from" it has not started yet, and after "until" it has ended.
  */
-final class MaintenanceModeEnabledEvent extends Event
+final class MaintenanceWindow
 {
     /** @var string[]|null */
     private ?array $targets;
@@ -23,21 +24,17 @@ final class MaintenanceModeEnabledEvent extends Event
 
     private ?DateTimeImmutable $until;
 
-    private bool $purge;
-
     /**
      * @param string[]|null $targets SiteAccess and SiteAccess group names, null means all SiteAccesses
      */
     public function __construct(
         ?array $targets,
         ?DateTimeImmutable $from,
-        ?DateTimeImmutable $until,
-        bool $purge
+        ?DateTimeImmutable $until
     ) {
         $this->targets = $targets;
         $this->from = $from;
         $this->until = $until;
-        $this->purge = $purge;
     }
 
     /**
@@ -48,21 +45,19 @@ final class MaintenanceModeEnabledEvent extends Event
         return $this->targets;
     }
 
+    /**
+     * Start of the window, null when it starts as soon as it is stored.
+     */
     public function getFrom(): ?DateTimeImmutable
     {
         return $this->from;
     }
 
+    /**
+     * End of the window, null when it lasts until maintenance is disabled.
+     */
     public function getUntil(): ?DateTimeImmutable
     {
         return $this->until;
-    }
-
-    /**
-     * Whether the HTTP cache should be purged because of this change.
-     */
-    public function shouldPurge(): bool
-    {
-        return $this->purge;
     }
 }
