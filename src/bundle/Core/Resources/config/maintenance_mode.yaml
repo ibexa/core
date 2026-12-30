@@ -1,7 +1,3 @@
-parameters:
-    # JSON lock file, checked before the Setting service. An empty file (e.g. created with `touch`) puts all SiteAccesses in maintenance.
-    ibexa.maintenance_mode.lock_file: '%kernel.project_dir%/var/maintenance.lock'
-
 services:
     _defaults:
         autowire: true
@@ -10,8 +6,7 @@ services:
 
     Ibexa\Core\MaintenanceMode\SystemClock: ~
 
-    Ibexa\Core\MaintenanceMode\ClockInterface:
-        alias: Ibexa\Core\MaintenanceMode\SystemClock
+    Ibexa\Core\MaintenanceMode\ClockInterface: '@Ibexa\Core\MaintenanceMode\SystemClock'
 
     Ibexa\Core\MaintenanceMode\TargetResolver: ~
 
@@ -21,29 +16,15 @@ services:
 
     Ibexa\Core\MaintenanceMode\RequestTypeResolver: ~
 
-    Ibexa\Core\MaintenanceMode\Storage\LockFileStorage:
-        arguments:
-            $path: '%ibexa.maintenance_mode.lock_file%'
-
     Ibexa\Core\MaintenanceMode\Storage\SettingStorage:
         arguments:
             $cache: '@ibexa.cache_pool'
 
-    Ibexa\Core\MaintenanceMode\Storage\ChainStorage:
-        arguments:
-            $storages:
-                - '@Ibexa\Core\MaintenanceMode\Storage\LockFileStorage'
-                - '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
+    Ibexa\Core\MaintenanceMode\Storage\StorageInterface: '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
 
-    # All three storages implement the same interface, so they are named here.
-    Ibexa\Core\MaintenanceMode\MaintenanceModeService:
-        arguments:
-            $readStorage: '@Ibexa\Core\MaintenanceMode\Storage\ChainStorage'
-            $fileStorage: '@Ibexa\Core\MaintenanceMode\Storage\LockFileStorage'
-            $settingStorage: '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
+    Ibexa\Core\MaintenanceMode\MaintenanceModeService: ~
 
-    Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface:
-        alias: Ibexa\Core\MaintenanceMode\MaintenanceModeService
+    Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface: '@Ibexa\Core\MaintenanceMode\MaintenanceModeService'
 
     Ibexa\Core\MaintenanceMode\Response\WebResponseRenderer: ~
 
@@ -63,3 +44,5 @@ services:
                 graphql: '@Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer'
             $fragmentPath: '%fragment.path%'
             $debug: '%kernel.debug%'
+
+    Ibexa\Core\MaintenanceMode\RepositoryResolver: ~
