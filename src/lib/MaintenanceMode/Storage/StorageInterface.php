@@ -30,11 +30,4 @@ interface StorageInterface
      * @return bool whether something was stored
      */
     public function delete(): bool;
-
-    /**
-     * Whether a cached copy of the flag, if any, matches what is stored.
-     *
-     * @throws \Throwable when the storage cannot be read
-     */
-    public function isCacheConsistent(): bool;
 }

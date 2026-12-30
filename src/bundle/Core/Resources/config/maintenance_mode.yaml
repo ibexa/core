@@ -10,9 +10,7 @@ services:
 
     Ibexa\Core\MaintenanceMode\TargetResolver: ~
 
-    Ibexa\Core\MaintenanceMode\Storage\SettingStorage:
-        arguments:
-            $cache: '@ibexa.cache_pool'
+    Ibexa\Core\MaintenanceMode\Storage\SettingStorage: ~
 
     Ibexa\Core\MaintenanceMode\Storage\StorageInterface: '@Ibexa\Core\MaintenanceMode\Storage\SettingStorage'
 
