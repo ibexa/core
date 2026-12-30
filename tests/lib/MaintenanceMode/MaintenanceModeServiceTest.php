@@ -17,7 +17,6 @@ use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeStatus;
-use Ibexa\Core\MaintenanceMode\RepositoryResolver;
 use Ibexa\Core\MaintenanceMode\TargetResolver;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\SiteAccessGroup;
@@ -319,7 +318,7 @@ final class MaintenanceModeServiceTest extends TestCase
     ): void {
         $this->storage = new InMemoryStorage(new MaintenanceModeFlag($stored));
 
-        $changed = $this->createService(null, null, $this->createRepositoryResolver(['admin' => 'b2b']))->disable($disabled);
+        $changed = $this->createService(null, $this->createTargetResolver(['admin' => 'b2b']))->disable($disabled);
 
         self::assertSame($expectChanged, $changed);
         $remaining = $this->storage->getFlag();
@@ -408,8 +407,7 @@ final class MaintenanceModeServiceTest extends TestCase
 
     private function createService(
         ?LoggerInterface $logger = null,
-        ?TargetResolver $targetResolver = null,
-        ?RepositoryResolver $repositoryResolver = null
+        ?TargetResolver $targetResolver = null
     ): MaintenanceModeService {
         $clock = $this->createStub(ClockInterface::class);
         $clock->method('now')->willReturn(new DateTimeImmutable(self::NOW));
@@ -425,7 +423,6 @@ final class MaintenanceModeServiceTest extends TestCase
         return new MaintenanceModeService(
             $this->storage,
             $targetResolver ?? $this->createTargetResolver(),
-            $repositoryResolver ?? $this->createRepositoryResolver(),
             $this->createTokenManager(),
             $clock,
             $dispatcher,

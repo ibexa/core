@@ -30,8 +30,6 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
 
     private TargetResolver $targetResolver;
 
-    private RepositoryResolver $repositoryResolver;
-
     private BypassTokenManager $bypassTokenManager;
 
     private ClockInterface $clock;
@@ -43,7 +41,6 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
     public function __construct(
         StorageInterface $storage,
         TargetResolver $targetResolver,
-        RepositoryResolver $repositoryResolver,
         BypassTokenManager $bypassTokenManager,
         ClockInterface $clock,
         EventDispatcherInterface $eventDispatcher,
@@ -51,7 +48,6 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
     ) {
         $this->storage = $storage;
         $this->targetResolver = $targetResolver;
-        $this->repositoryResolver = $repositoryResolver;
         $this->bypassTokenManager = $bypassTokenManager;
         $this->clock = $clock;
         $this->eventDispatcher = $eventDispatcher;
@@ -215,7 +211,7 @@ final class MaintenanceModeService implements MaintenanceModeServiceInterface
         // Only the SiteAccesses of this repository: the flag is read by them alone.
         $covered = array_values(array_intersect(
             $this->targetResolver->expand($flag->getTargets()),
-            $this->repositoryResolver->getSiteAccessNamesOfCurrentRepository()
+            $this->targetResolver->getSiteAccessNamesOfCurrentRepository()
         ));
         $remaining = array_values(array_diff($covered, $this->targetResolver->expand($targets)));
 

@@ -10,7 +10,6 @@ namespace Ibexa\Tests\Core\MaintenanceMode;
 
 use Ibexa\Bundle\Core\ApiLoader\RepositoryConfigurationProvider;
 use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
-use Ibexa\Core\MaintenanceMode\RepositoryResolver;
 use Ibexa\Core\MaintenanceMode\TargetResolver;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
@@ -23,33 +22,11 @@ use RuntimeException;
 trait TargetResolverFactoryTrait
 {
     /**
-     * SiteAccesses "site" and "site_fr" in "site_group", "admin" in "admin_group".
-     */
-    private function createTargetResolver(): TargetResolver
-    {
-        return new TargetResolver($this->createSiteAccessServiceStub());
-    }
-
-    /**
-     * The SiteAccesses of createTargetResolver(), in the given repositories; the current one is "default".
+     * SiteAccesses "site" and "site_fr" in "site_group", "admin" in "admin_group"; the current repository is "default".
      *
      * @param array<string, string> $repositoryBySiteAccess repository alias by SiteAccess name; "default" when missing
      */
-    private function createRepositoryResolver(array $repositoryBySiteAccess = []): RepositoryResolver
-    {
-        $configResolver = $this->createStub(ConfigResolverInterface::class);
-        $configResolver->method('getParameter')->willReturnCallback(
-            static fn (string $name, ?string $namespace = null, ?string $scope = null): string => $repositoryBySiteAccess[(string)$scope] ?? 'default'
-        );
-
-        $repositoryConfigurationProvider = $this->createStub(RepositoryConfigurationProvider::class);
-        $repositoryConfigurationProvider->method('getCurrentRepositoryAlias')->willReturn('default');
-        $repositoryConfigurationProvider->method('getDefaultRepositoryAlias')->willReturn('default');
-
-        return new RepositoryResolver($this->createSiteAccessServiceStub(), $configResolver, $repositoryConfigurationProvider);
-    }
-
-    private function createSiteAccessServiceStub(): SiteAccessServiceInterface
+    private function createTargetResolver(array $repositoryBySiteAccess = []): TargetResolver
     {
         $siteAccesses = [];
         foreach (['site' => 'site_group', 'site_fr' => 'site_group', 'admin' => 'admin_group'] as $name => $group) {
@@ -61,7 +38,7 @@ trait TargetResolverFactoryTrait
         $siteAccessService = $this->createStub(SiteAccessServiceInterface::class);
         $siteAccessService->method('getAll')->willReturn($siteAccesses);
 
-        return $siteAccessService;
+        return $this->createTargetResolverFor($siteAccessService, $repositoryBySiteAccess);
     }
 
     /**
@@ -72,6 +49,25 @@ trait TargetResolverFactoryTrait
         $siteAccessService = $this->createStub(SiteAccessServiceInterface::class);
         $siteAccessService->method('getAll')->willThrowException(new RuntimeException('Connection refused'));
 
-        return new TargetResolver($siteAccessService);
+        return $this->createTargetResolverFor($siteAccessService);
+    }
+
+    /**
+     * @param array<string, string> $repositoryBySiteAccess repository alias by SiteAccess name; "default" when missing
+     */
+    private function createTargetResolverFor(
+        SiteAccessServiceInterface $siteAccessService,
+        array $repositoryBySiteAccess = []
+    ): TargetResolver {
+        $configResolver = $this->createStub(ConfigResolverInterface::class);
+        $configResolver->method('getParameter')->willReturnCallback(
+            static fn (string $name, ?string $namespace = null, ?string $scope = null): string => $repositoryBySiteAccess[(string)$scope] ?? 'default'
+        );
+
+        $repositoryConfigurationProvider = $this->createStub(RepositoryConfigurationProvider::class);
+        $repositoryConfigurationProvider->method('getCurrentRepositoryAlias')->willReturn('default');
+        $repositoryConfigurationProvider->method('getDefaultRepositoryAlias')->willReturn('default');
+
+        return new TargetResolver($siteAccessService, $configResolver, $repositoryConfigurationProvider);
     }
 }
