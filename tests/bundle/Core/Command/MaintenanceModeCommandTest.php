@@ -18,6 +18,7 @@ use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeState;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeStatus;
 use Ibexa\Core\MaintenanceMode\TargetResolver;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
@@ -116,7 +117,7 @@ final class MaintenanceModeCommandTest extends TestCase
      */
     public function testEnableSaysWhatItReplaced(): void
     {
-        $service = $this->createServiceWithStatus(new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE));
+        $service = $this->createServiceWithStatus(new MaintenanceModeStatus(null, MaintenanceModeState::INACTIVE));
         $service->method('enable')->willReturn(new MaintenanceModeFlag(['admin'], null, new DateTimeImmutable('2030-01-01T04:00:00+00:00'), 'hash'));
 
         $tester = $this->createTester($service);
@@ -172,7 +173,7 @@ final class MaintenanceModeCommandTest extends TestCase
      */
     public function testDatabaseErrorsPointToAWebServerMaintenancePage(): void
     {
-        $service = $this->createServiceWithStatus(new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE));
+        $service = $this->createServiceWithStatus(new MaintenanceModeStatus(null, MaintenanceModeState::INACTIVE));
         $service->method('enable')->willThrowException(new RuntimeException('Connection refused'));
 
         $tester = $this->createTester($service);
@@ -195,7 +196,7 @@ final class MaintenanceModeCommandTest extends TestCase
     ): void {
         $service = $this->createMock(MaintenanceModeServiceInterface::class);
         $service->expects(self::once())->method('disable')->with($expectedTargets)->willReturn(true);
-        $service->method('getStatus')->willReturn(new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE));
+        $service->method('getStatus')->willReturn(new MaintenanceModeStatus(null, MaintenanceModeState::INACTIVE));
 
         self::assertSame(Command::SUCCESS, $this->createTester($service)->execute(['action' => 'disable'] + $input));
     }
@@ -240,7 +241,7 @@ final class MaintenanceModeCommandTest extends TestCase
      */
     public function provideDisableOutcomes(): iterable
     {
-        $inactive = new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE);
+        $inactive = new MaintenanceModeStatus(null, MaintenanceModeState::INACTIVE);
 
         yield 'B8 nothing stored' => [[], false, $inactive, 'Nothing changed: no maintenance was stored.', null];
         yield 'B9 target not in maintenance' => [['--target' => ['site']], false, $inactive, 'Nothing changed: site was not in maintenance.', null];
@@ -248,21 +249,21 @@ final class MaintenanceModeCommandTest extends TestCase
         yield 'B10 remaining targets are listed' => [
             ['--target' => ['admin']],
             true,
-            new MaintenanceModeStatus(new MaintenanceModeFlag(['site']), MaintenanceModeFlag::STATE_ACTIVE),
+            new MaintenanceModeStatus(new MaintenanceModeFlag(['site']), MaintenanceModeState::ACTIVE),
             'Still active for: site.',
             null,
         ];
         yield 'remaining targets only scheduled' => [
             ['--target' => ['admin']],
             true,
-            new MaintenanceModeStatus(new MaintenanceModeFlag(['site'], new DateTimeImmutable('2030-01-01')), MaintenanceModeFlag::STATE_SCHEDULED),
+            new MaintenanceModeStatus(new MaintenanceModeFlag(['site'], new DateTimeImmutable('2030-01-01')), MaintenanceModeState::SCHEDULED),
             'Still scheduled for: site.',
             null,
         ];
         yield 'remaining targets expired' => [
             ['--target' => ['admin']],
             true,
-            new MaintenanceModeStatus(new MaintenanceModeFlag(['site'], null, new DateTimeImmutable('2020-01-01')), MaintenanceModeFlag::STATE_EXPIRED),
+            new MaintenanceModeStatus(new MaintenanceModeFlag(['site'], null, new DateTimeImmutable('2020-01-01')), MaintenanceModeState::EXPIRED),
             'Maintenance mode disabled.',
             'Still',
         ];
@@ -293,28 +294,28 @@ final class MaintenanceModeCommandTest extends TestCase
      */
     public function provideStatuses(): iterable
     {
-        yield 'inactive' => [new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_INACTIVE), ['Maintenance mode is inactive.']];
+        yield 'inactive' => [new MaintenanceModeStatus(null, MaintenanceModeState::INACTIVE), ['Maintenance mode is inactive.']];
         yield 'scheduled' => [
-            new MaintenanceModeStatus(new MaintenanceModeFlag(['admin'], new DateTimeImmutable('2030-01-01T00:00:00+00:00')), MaintenanceModeFlag::STATE_SCHEDULED),
+            new MaintenanceModeStatus(new MaintenanceModeFlag(['admin'], new DateTimeImmutable('2030-01-01T00:00:00+00:00')), MaintenanceModeState::SCHEDULED),
             ['Maintenance mode is scheduled.', 'admin', '2030-01-01T00:00:00+00:00'],
         ];
         yield 'active for all' => [
-            new MaintenanceModeStatus(new MaintenanceModeFlag(null, null, null, 'hash'), MaintenanceModeFlag::STATE_ACTIVE),
+            new MaintenanceModeStatus(new MaintenanceModeFlag(null, null, null, 'hash'), MaintenanceModeState::ACTIVE),
             ['Maintenance mode is active.', 'all SiteAccesses', 'set'],
         ];
         yield 'unreadable' => [
-            new MaintenanceModeStatus(null, MaintenanceModeStatus::STATE_UNREADABLE, 'Connection refused'),
+            new MaintenanceModeStatus(null, MaintenanceModeState::UNREADABLE, 'Connection refused'),
             ['Unable to read the maintenance mode state, treated as no maintenance: Connection refused'],
         ];
         yield 'unknown target' => [
-            new MaintenanceModeStatus(new MaintenanceModeFlag(['sitee']), MaintenanceModeFlag::STATE_ACTIVE),
+            new MaintenanceModeStatus(new MaintenanceModeFlag(['sitee']), MaintenanceModeState::ACTIVE),
             ['Unknown target(s), matching no SiteAccess: sitee.'],
         ];
     }
 
     public function testStatusSkipsTheUnknownTargetWarningWhenSiteAccessesCannotBeListed(): void
     {
-        $service = $this->createServiceWithStatus(new MaintenanceModeStatus(new MaintenanceModeFlag(['sitee']), MaintenanceModeFlag::STATE_ACTIVE));
+        $service = $this->createServiceWithStatus(new MaintenanceModeStatus(new MaintenanceModeFlag(['sitee']), MaintenanceModeState::ACTIVE));
         $failingSiteAccessService = $this->createStub(SiteAccessServiceInterface::class);
         $failingSiteAccessService->method('getAll')->willThrowException(new RuntimeException('Connection refused'));
 

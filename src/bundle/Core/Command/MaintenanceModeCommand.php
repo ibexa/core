@@ -15,7 +15,7 @@ use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeService;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
-use Ibexa\Core\MaintenanceMode\MaintenanceModeStatus;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeState;
 use Ibexa\Core\MaintenanceMode\TargetResolver;
 use InvalidArgumentException;
 use RuntimeException;
@@ -427,7 +427,7 @@ final class MaintenanceModeCommand extends Command
 
         $status = $this->maintenanceModeService->getStatus();
         $flag = $status->getFlag();
-        if ($flag !== null && $status->getState() !== MaintenanceModeFlag::STATE_EXPIRED) {
+        if ($flag !== null && $status->getState() !== MaintenanceModeState::EXPIRED) {
             $io->writeln(sprintf('Still %s for: %s.', $status->getState(), $this->describeTargets($flag)));
         }
     }
@@ -437,7 +437,7 @@ final class MaintenanceModeCommand extends Command
         $status = $this->maintenanceModeService->getStatus();
         $flag = $status->getFlag();
 
-        if ($status->getState() === MaintenanceModeStatus::STATE_UNREADABLE) {
+        if ($status->getState() === MaintenanceModeState::UNREADABLE) {
             $io->error(sprintf(
                 'Unable to read the maintenance mode state, treated as no maintenance: %s',
                 $status->getError() ?? 'unknown error.'
