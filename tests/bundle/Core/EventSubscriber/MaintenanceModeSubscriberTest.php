@@ -51,7 +51,7 @@ final class MaintenanceModeSubscriberTest extends TestCase
     {
         $this->debug = true;
         $this->tokenManager = new BypassTokenManager('app-secret');
-        $this->flag = new MaintenanceModeFlag([], null, null, $this->tokenManager->hashToken(self::TOKEN));
+        $this->flag = new MaintenanceModeFlag(null, null, null, $this->tokenManager->hashToken(self::TOKEN));
         $this->config = [
             'maintenance_mode.allowed_ips' => [],
             'maintenance_mode.response_code' => 503,
@@ -274,9 +274,9 @@ final class MaintenanceModeSubscriberTest extends TestCase
     {
         $hash = $this->tokenManager->hashToken(self::TOKEN);
         $cookie = $this->tokenManager->createCookieValue($hash);
-        $this->flag = new MaintenanceModeFlag([], null, null, $hash);
+        $this->flag = new MaintenanceModeFlag(null, null, null, $hash);
 
-        $request = $this->createRequest('/products', [], [], [BypassTokenManager::COOKIE_NAME => $cookie]);
+        $request = $this->createRequest('/products', [], [], [$this->tokenManager->getCookieName($hash) => $cookie]);
 
         self::assertNull($this->handle($request)->getResponse());
     }
@@ -303,7 +303,11 @@ final class MaintenanceModeSubscriberTest extends TestCase
     public function provideInvalidBypasses(): iterable
     {
         yield 'wrong header token' => [[BypassTokenManager::HEADER_NAME => 'guess'], []];
-        yield 'forged cookie' => [[], [BypassTokenManager::COOKIE_NAME => 'forged']];
+        $tokenManager = new BypassTokenManager('app-secret');
+        $hash = $tokenManager->hashToken(self::TOKEN);
+
+        yield 'forged cookie' => [[], [$tokenManager->getCookieName($hash) => 'forged']];
+        yield 'valid cookie value under another name' => [[], ['ibexa-maintenance-bypass-0000000000000000' => $tokenManager->createCookieValue($hash)]];
     }
 
     /**
@@ -370,7 +374,9 @@ final class MaintenanceModeSubscriberTest extends TestCase
         yield 'cookie' => [
             [],
             [],
-            [BypassTokenManager::COOKIE_NAME => $tokenManager->createCookieValue($tokenManager->hashToken(self::TOKEN))],
+            [
+                $tokenManager->getCookieName($tokenManager->hashToken(self::TOKEN)) => $tokenManager->createCookieValue($tokenManager->hashToken(self::TOKEN)),
+            ],
         ];
     }
 

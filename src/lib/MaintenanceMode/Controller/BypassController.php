@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Core\MaintenanceMode\Controller;
 
 use Ibexa\Core\MaintenanceMode\BypassTokenManager;
+use Ibexa\Core\MaintenanceMode\MaintenanceModeFlag;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -42,10 +43,8 @@ final class BypassController
         Request $request,
         string $token
     ): RedirectResponse {
-        $flag = $this->maintenanceModeService->findFlag();
-        $hash = $flag !== null ? $flag->getSecretHash() : null;
-
-        if ($hash === null || !$this->bypassTokenManager->isTokenValid($token, $hash)) {
+        $hash = $this->findMatchingHash($token);
+        if ($hash === null) {
             throw new NotFoundHttpException();
         }
 
@@ -54,7 +53,7 @@ final class BypassController
         $response->headers->set('Cache-Control', 'no-store');
         $response->headers->setCookie(
             Cookie::create(
-                BypassTokenManager::COOKIE_NAME,
+                $this->bypassTokenManager->getCookieName($hash),
                 $this->bypassTokenManager->createCookieValue($hash),
                 0,
                 '/',
@@ -67,6 +66,25 @@ final class BypassController
         );
 
         return $response;
+    }
+
+    /**
+     * The secret hash of the active or scheduled flag, when the token matches it. Scheduled too, so editors can get
+     * the cookie before maintenance starts.
+     */
+    private function findMatchingHash(string $token): ?string
+    {
+        $status = $this->maintenanceModeService->getStatus();
+        $flag = $status->getFlag();
+        if ($flag === null
+            || !in_array($status->getState(), [MaintenanceModeFlag::STATE_ACTIVE, MaintenanceModeFlag::STATE_SCHEDULED], true)
+        ) {
+            return null;
+        }
+
+        $hash = $flag->getSecretHash();
+
+        return $hash !== null && $this->bypassTokenManager->isTokenValid($token, $hash) ? $hash : null;
     }
 
     /**
