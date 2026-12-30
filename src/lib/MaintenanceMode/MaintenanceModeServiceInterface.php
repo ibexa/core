@@ -28,6 +28,14 @@ interface MaintenanceModeServiceInterface
     public function enable(MaintenanceModeOptions $options): ?MaintenanceModeFlag;
 
     /**
+     * Checks the options without the targets, which need the SiteAccess list. The command calls it once, before it
+     * starts a process per repository.
+     *
+     * @throws \InvalidArgumentException with every rule the options break
+     */
+    public function assertValidOptions(MaintenanceModeOptions $options): void;
+
+    /**
      * Disables maintenance mode for the given targets, or entirely. Disabling entirely reads the stored state only
      * for the event and ignores read failures, so it also removes a value that cannot be read.
      *

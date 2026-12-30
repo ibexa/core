@@ -34,6 +34,7 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
 final class MaintenanceModeServiceTest extends TestCase
 {
     use TargetResolverFactoryTrait;
+    use ValidatorFactoryTrait;
 
     private const NOW = '2026-12-20 12:00:00';
 
@@ -399,6 +400,7 @@ final class MaintenanceModeServiceTest extends TestCase
             $this->storage,
             $targetResolver ?? $this->createTargetResolver(),
             $this->createTokenManager(),
+            self::createValidator($clock),
             $clock,
             $dispatcher,
             $logger ?? new NullLogger()
