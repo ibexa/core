@@ -202,6 +202,9 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
     }
 
     /**
+     * An allowed IP, or the secret of the flag through the header or its cookie. A flag without a secret can only be
+     * passed by IP.
+     *
      * @param string[] $allowedIps
      */
     private function isBypassed(
@@ -224,7 +227,7 @@ final class MaintenanceModeSubscriber implements EventSubscriberInterface
             return true;
         }
 
-        $cookie = $request->cookies->get(BypassTokenManager::COOKIE_NAME);
+        $cookie = $request->cookies->get($this->bypassTokenManager->getCookieName($hash));
 
         return is_string($cookie) && $this->bypassTokenManager->isCookieValid($cookie, $hash);
     }

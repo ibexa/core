@@ -28,7 +28,7 @@ final class MaintenanceModeFlagTest extends TestCase
         string $expectedState
     ): void {
         $flag = new MaintenanceModeFlag(
-            [],
+            null,
             $from !== null ? new DateTimeImmutable($from) : null,
             $until !== null ? new DateTimeImmutable($until) : null
         );
@@ -58,13 +58,12 @@ final class MaintenanceModeFlagTest extends TestCase
             'hash'
         );
 
-        $restored = MaintenanceModeFlag::fromArray($flag->toArray(), MaintenanceModeFlag::SOURCE_SETTING);
+        $restored = MaintenanceModeFlag::fromArray($flag->toArray());
 
         self::assertSame(['site_group', 'admin'], $restored->getTargets());
         self::assertEquals($flag->getFrom(), $restored->getFrom());
         self::assertEquals($flag->getUntil(), $restored->getUntil());
         self::assertSame('hash', $restored->getSecretHash());
-        self::assertSame(MaintenanceModeFlag::SOURCE_SETTING, $restored->getSource());
     }
 
     public function testAllTargetsAreSerializedAsWildcard(): void
@@ -73,33 +72,13 @@ final class MaintenanceModeFlagTest extends TestCase
 
         self::assertTrue($flag->appliesToAll());
         self::assertSame('*', $flag->toArray()['targets']);
-        self::assertTrue(MaintenanceModeFlag::fromArray(['targets' => '*'], MaintenanceModeFlag::SOURCE_FILE)->appliesToAll());
+        self::assertTrue(MaintenanceModeFlag::fromArray(['targets' => '*'])->appliesToAll());
+        self::assertTrue(MaintenanceModeFlag::fromArray([])->appliesToAll());
     }
 
     /**
-     * @dataProvider provideEmptyLockFileContents
-     */
-    public function testEmptyLockFileMeansAllSiteAccessesWithoutWindowOrSecret(string $contents): void
-    {
-        $flag = MaintenanceModeFlag::fromLockFileContents($contents);
-
-        self::assertTrue($flag->appliesToAll());
-        self::assertNull($flag->getFrom());
-        self::assertNull($flag->getUntil());
-        self::assertNull($flag->getSecretHash());
-        self::assertSame(MaintenanceModeFlag::SOURCE_FILE, $flag->getSource());
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public function provideEmptyLockFileContents(): iterable
-    {
-        yield 'empty' => [''];
-        yield 'whitespace' => ["  \n"];
-    }
-
-    /**
+     * The stored value is only ever written by toArray(), so anything else is rejected.
+     *
      * @dataProvider provideInvalidData
      *
      * @param array<string, mixed> $data
@@ -108,7 +87,7 @@ final class MaintenanceModeFlagTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        MaintenanceModeFlag::fromArray($data, MaintenanceModeFlag::SOURCE_SETTING);
+        MaintenanceModeFlag::fromArray($data);
     }
 
     /**
@@ -117,27 +96,35 @@ final class MaintenanceModeFlagTest extends TestCase
     public function provideInvalidData(): iterable
     {
         yield 'targets neither wildcard nor list' => [['targets' => 'admin']];
+        yield 'empty target list' => [['targets' => []]];
+        yield 'target not a string' => [['targets' => [1]]];
+        yield 'target null' => [['targets' => [null]]];
+        yield 'target blank' => [['targets' => [' ']]];
+        yield 'target nested list' => [['targets' => [['admin']]]];
         yield 'invalid date' => [['from' => 'not a date']];
+        yield 'relative date' => [['until' => '+1 hour']];
+        yield 'relative day' => [['from' => 'tomorrow']];
+        yield 'blank date' => [['until' => ' ']];
         yield 'date not a string' => [['until' => 123]];
+        yield 'until before from' => [['from' => '2026-12-20T14:00:00+00:00', 'until' => '2026-12-20T12:00:00+00:00']];
         yield 'secret not a string' => [['secret_hash' => ['x']]];
     }
 
-    public function testFromLockFileContentsRejectsInvalidJson(): void
+    public function testAllTargetsAreNullNeverAnEmptyList(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        MaintenanceModeFlag::fromLockFileContents('{not json');
+        new MaintenanceModeFlag([]);
     }
 
     public function testWithTargetsKeepsTheRest(): void
     {
-        $flag = new MaintenanceModeFlag([], null, new DateTimeImmutable('2030-01-01'), 'hash', MaintenanceModeFlag::SOURCE_FILE);
+        $flag = new MaintenanceModeFlag(null, null, new DateTimeImmutable('2030-01-01'), 'hash');
 
         $narrowed = $flag->withTargets(['admin']);
 
         self::assertSame(['admin'], $narrowed->getTargets());
         self::assertSame('hash', $narrowed->getSecretHash());
-        self::assertSame(MaintenanceModeFlag::SOURCE_FILE, $narrowed->getSource());
         self::assertEquals($flag->getUntil(), $narrowed->getUntil());
     }
 }

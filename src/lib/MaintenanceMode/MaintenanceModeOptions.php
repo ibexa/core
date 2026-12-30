@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Ibexa\Core\MaintenanceMode;
 
 use DateTimeImmutable;
+use InvalidArgumentException;
 
 /**
  * Input for enabling maintenance mode.
@@ -17,8 +18,8 @@ use DateTimeImmutable;
  */
 final class MaintenanceModeOptions
 {
-    /** @var string[] */
-    private array $targets;
+    /** @var string[]|null */
+    private ?array $targets;
 
     private ?DateTimeImmutable $from;
 
@@ -26,33 +27,35 @@ final class MaintenanceModeOptions
 
     private ?string $secret;
 
-    private bool $useLockFile;
-
     private bool $purge;
 
     /**
-     * @param string[] $targets SiteAccess and SiteAccess group names, an empty array means all SiteAccesses
+     * @param string[]|null $targets SiteAccess and SiteAccess group names, null means all SiteAccesses
+     *
+     * @throws InvalidArgumentException when $targets is an empty list
      */
     public function __construct(
-        array $targets = [],
+        ?array $targets = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $until = null,
         ?string $secret = null,
-        bool $useLockFile = false,
         bool $purge = false
     ) {
+        if ($targets === []) {
+            throw new InvalidArgumentException('Maintenance mode targets cannot be an empty list; use null for all SiteAccesses.');
+        }
+
         $this->targets = $targets;
         $this->from = $from;
         $this->until = $until;
         $this->secret = $secret;
-        $this->useLockFile = $useLockFile;
         $this->purge = $purge;
     }
 
     /**
-     * @return string[]
+     * @return string[]|null null means all SiteAccesses
      */
-    public function getTargets(): array
+    public function getTargets(): ?array
     {
         return $this->targets;
     }
@@ -70,11 +73,6 @@ final class MaintenanceModeOptions
     public function getSecret(): ?string
     {
         return $this->secret;
-    }
-
-    public function useLockFile(): bool
-    {
-        return $this->useLockFile;
     }
 
     public function shouldPurge(): bool

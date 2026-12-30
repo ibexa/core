@@ -15,15 +15,20 @@ namespace Ibexa\Core\MaintenanceMode;
  */
 final class BypassTokenManager
 {
-    public const COOKIE_NAME = 'ibexa-maintenance-bypass';
+    public const COOKIE_NAME_PREFIX = 'ibexa-maintenance-bypass-';
+
     public const HEADER_NAME = 'X-Ibexa-Maintenance-Bypass';
 
     private const TOKEN_KEY_LABEL = 'ibexa-maintenance-mode-token';
     private const COOKIE_KEY_LABEL = 'ibexa-maintenance-mode-cookie';
+    private const COOKIE_NAME_KEY_LABEL = 'ibexa-maintenance-mode-cookie-name';
+    private const COOKIE_NAME_ID_LENGTH = 16;
 
     private string $tokenKey;
 
     private string $cookieKey;
+
+    private string $cookieNameKey;
 
     /**
      * Separate keys are derived from the application secret, so the hashes made here never match a value
@@ -35,6 +40,7 @@ final class BypassTokenManager
     {
         $this->tokenKey = hash_hmac('sha256', self::TOKEN_KEY_LABEL, $secret);
         $this->cookieKey = hash_hmac('sha256', self::COOKIE_KEY_LABEL, $secret);
+        $this->cookieNameKey = hash_hmac('sha256', self::COOKIE_NAME_KEY_LABEL, $secret);
     }
 
     /**
@@ -56,6 +62,15 @@ final class BypassTokenManager
         }
 
         return hash_equals($this->hashToken($token), $hash);
+    }
+
+    /**
+     * One cookie per secret, so the bypasses of repositories whose SiteAccesses share a host do not overwrite each
+     * other. The name reveals nothing about the hash or the cookie value: it is derived with its own key.
+     */
+    public function getCookieName(string $hash): string
+    {
+        return self::COOKIE_NAME_PREFIX . substr(hash_hmac('sha256', $hash, $this->cookieNameKey), 0, self::COOKIE_NAME_ID_LENGTH);
     }
 
     /**

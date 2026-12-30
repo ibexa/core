@@ -15,7 +15,6 @@ use Ibexa\Core\MaintenanceMode\BypassTokenManager;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeOptions;
 use Ibexa\Core\MaintenanceMode\MaintenanceModeServiceInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
-use Ibexa\Tests\Integration\Core\TestKernel;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,28 +25,23 @@ use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * Runs the maintenance mode subscriber from the booted test kernel, with its real collaborators
- * (service, storages, renderers, configuration) and a lock file in the temp directory.
+ * (service, Setting storage and its cache, renderers, configuration).
  *
  * @covers \Ibexa\Bundle\Core\EventSubscriber\MaintenanceModeSubscriber
  */
 final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
 {
-    private const TOKEN = 'open-sesame';
-
-    private string $lockFile;
+    private const TOKEN = 'open-sesame-please';
 
     protected function setUp(): void
     {
         $this->getIbexaTestCore();
-
-        $this->lockFile = TestKernel::getMaintenanceModeLockFile();
-        $this->removeLockFile();
+        $this->getMaintenanceModeService()->disable();
     }
 
     protected function tearDown(): void
     {
-        $this->removeLockFile();
-        // Clears the Setting state and the cached absent marker, whatever the test left behind.
+        // Clears the Setting, its cached copy and the "absent" marker, whatever the test left behind.
         $this->getMaintenanceModeService()->disable();
 
         parent::tearDown();
@@ -62,7 +56,7 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         string $uri,
         array $attributes
     ): void {
-        $this->writeLockFile(['targets' => '*']);
+        $this->enable();
 
         $response = $this->handle($this->createRequest($uri, $attributes));
 
@@ -72,11 +66,22 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
     }
 
     /**
+     * @return iterable<string, array{string, array<string, mixed>}>
+     */
+    public function provideRequestTypes(): iterable
+    {
+        yield 'web' => ['/products', []];
+        yield 'rest' => ['/api/ibexa/v2/content/objects/1', ['is_rest_request' => true]];
+        yield 'rest by path only' => ['/api/ibexa/v3/products', []];
+        yield 'graphql' => ['/graphql', []];
+    }
+
+    /**
      * Through the real kernel.request listeners: the SiteAccess is matched before, routing has not run after.
      */
     public function testAnswersThroughTheKernelRequestListenersBeforeRouting(): void
     {
-        $this->writeLockFile(['targets' => '*']);
+        $this->enable();
 
         $request = Request::create('/products');
         $event = new RequestEvent(self::$kernel, $request, HttpKernelInterface::MAIN_REQUEST);
@@ -93,7 +98,7 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
 
     public function testMaintenanceResponseIsNotStoredBySharedCaches(): void
     {
-        $this->writeLockFile(['targets' => '*']);
+        $this->enable();
 
         $response = $this->respond($this->createRequest('/products'));
 
@@ -101,41 +106,25 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         self::assertSame('no-store, private', $response->headers->get('Cache-Control'));
     }
 
-    public function testDefaultStorageAnswersOnlyWhileEnabled(): void
+    /**
+     * The first read caches that no setting exists; enabling has to win over that at once, and disabling too.
+     */
+    public function testAnswersOnlyWhileEnabled(): void
     {
-        // The first read caches that no setting exists, enabling has to invalidate that.
-        $before = $this->createRequest('/products');
-        self::assertNull($this->handle($before));
+        self::assertNull($this->handle($this->createRequest('/products')));
 
-        $service = $this->getMaintenanceModeService();
-        $service->enable(new MaintenanceModeOptions());
-
-        $during = $this->createRequest('/products');
-        $response = $this->handle($during);
+        $this->enable();
+        $response = $this->handle($this->createRequest('/products'));
         self::assertNotNull($response);
         self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
 
-        $service->disable();
-
-        $after = $this->createRequest('/products');
-        self::assertNull($this->handle($after));
-    }
-
-    /**
-     * @return iterable<string, array{string, array<string, mixed>}>
-     */
-    public function provideRequestTypes(): iterable
-    {
-        yield 'web' => ['/products', []];
-        yield 'rest' => ['/api/ibexa/v2/content/objects/1', ['is_rest_request' => true]];
-        yield 'rest by path only' => ['/api/ibexa/v3/products', []];
-        yield 'graphql' => ['/graphql', []];
+        $this->getMaintenanceModeService()->disable();
+        self::assertNull($this->handle($this->createRequest('/products')));
     }
 
     public function testEndDateIsNotShownByDefault(): void
     {
-        $until = (new DateTimeImmutable('+2 hours'))->format(DATE_ATOM);
-        $this->writeLockFile(['targets' => '*', 'until' => $until]);
+        $this->enable(new MaintenanceModeOptions(null, null, new DateTimeImmutable('+2 hours')));
 
         $response = $this->handle($this->createRequest('/products'));
 
@@ -152,7 +141,7 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         string $token,
         bool $expectLetThrough
     ): void {
-        $this->writeLockFile(['targets' => '*', 'secret_hash' => $this->hashToken()]);
+        $this->enable(new MaintenanceModeOptions(null, null, null, self::TOKEN));
         $request = $this->createRequest('/products');
         $request->headers->set(BypassTokenManager::HEADER_NAME, $token);
 
@@ -170,7 +159,7 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
 
     public function testBypassedResponseIsNotStoredBySharedCaches(): void
     {
-        $this->writeLockFile(['targets' => '*', 'secret_hash' => $this->hashToken()]);
+        $this->enable(new MaintenanceModeOptions(null, null, null, self::TOKEN));
         $request = $this->createRequest('/products');
         $request->headers->set(BypassTokenManager::HEADER_NAME, self::TOKEN);
 
@@ -182,39 +171,32 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
 
     /**
      * @dataProvider provideRequestsLetThrough
-     *
-     * @param array<string, mixed>|string $lockFile JSON contents, or raw contents when a string
      */
     public function testRequestIsLetThrough(
-        $lockFile,
+        MaintenanceModeOptions $options,
         string $uri,
         bool $withBypassCookie
     ): void {
-        $hash = $this->hashToken();
-        if (is_string($lockFile)) {
-            file_put_contents($this->lockFile, $lockFile);
-        } else {
-            $this->writeLockFile($lockFile + ['secret_hash' => $hash]);
-        }
+        $this->enable($options);
 
         $request = $this->createRequest($uri);
         if ($withBypassCookie) {
-            $request->cookies->set(BypassTokenManager::COOKIE_NAME, $this->getTokenManager()->createCookieValue($hash));
+            $hash = $this->getTokenManager()->hashToken(self::TOKEN);
+            $request->cookies->set($this->getTokenManager()->getCookieName($hash), $this->getTokenManager()->createCookieValue($hash));
         }
 
         self::assertNull($this->handle($request));
     }
 
     /**
-     * @return iterable<string, array{array<string, mixed>|string, string, bool}>
+     * @return iterable<string, array{MaintenanceModeOptions, string, bool}>
      */
     public function provideRequestsLetThrough(): iterable
     {
-        yield 'valid bypass cookie' => [['targets' => '*'], '/products', true];
-        yield 'excluded path' => [['targets' => '*'], '/_maintenance/' . self::TOKEN, false];
-        yield 'expired maintenance' => [['targets' => '*', 'until' => (new DateTimeImmutable('-1 hour'))->format(DATE_ATOM)], '/products', false];
-        yield 'other siteaccess' => [['targets' => ['admin']], '/products', false];
-        yield 'broken storage fails open' => ['{not json', '/products', false];
+        yield 'valid bypass cookie' => [new MaintenanceModeOptions(null, null, null, self::TOKEN), '/products', true];
+        yield 'excluded path' => [new MaintenanceModeOptions(null, null, null, self::TOKEN), '/_maintenance/' . self::TOKEN, false];
+        yield 'scheduled maintenance' => [new MaintenanceModeOptions(null, new DateTimeImmutable('+1 day')), '/products', false];
+        yield 'other SiteAccess' => [new MaintenanceModeOptions(['ger']), '/products', false];
     }
 
     /**
@@ -259,33 +241,18 @@ final class MaintenanceModeSubscriberKernelTest extends IbexaKernelTestCase
         return $event->getResponse();
     }
 
+    private function enable(?MaintenanceModeOptions $options = null): void
+    {
+        $this->getMaintenanceModeService()->enable($options ?? new MaintenanceModeOptions());
+    }
+
     private function getMaintenanceModeService(): MaintenanceModeServiceInterface
     {
         return $this->getIbexaTestCore()->getServiceByClassName(MaintenanceModeServiceInterface::class);
     }
 
-    /**
-     * @param array<string, mixed> $contents
-     */
-    private function writeLockFile(array $contents): void
-    {
-        file_put_contents($this->lockFile, json_encode($contents, JSON_THROW_ON_ERROR));
-    }
-
-    private function removeLockFile(): void
-    {
-        if (is_file($this->lockFile)) {
-            unlink($this->lockFile);
-        }
-    }
-
     private function getTokenManager(): BypassTokenManager
     {
         return $this->getIbexaTestCore()->getServiceByClassName(BypassTokenManager::class);
-    }
-
-    private function hashToken(): string
-    {
-        return $this->getTokenManager()->hashToken(self::TOKEN);
     }
 }
