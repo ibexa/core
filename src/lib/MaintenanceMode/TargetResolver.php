@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace Ibexa\Core\MaintenanceMode;
 
+use Ibexa\Bundle\Core\ApiLoader\RepositoryConfigurationProvider;
+use Ibexa\Contracts\Core\SiteAccess\ConfigResolverInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccess;
 use Ibexa\Core\MVC\Symfony\SiteAccess\SiteAccessServiceInterface;
 use Ibexa\Core\MVC\Symfony\SiteAccessGroup;
@@ -16,7 +18,8 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Validates targets against the configured SiteAccesses and groups, and resolves them per SiteAccess.
+ * Validates targets against the configured SiteAccesses and groups, resolves them per SiteAccess, and tells which
+ * repository each SiteAccess uses.
  *
  * Listing the SiteAccesses can need the database (Site Factory reads its SiteAccesses from it), so nothing that has
  * to work without the database lists them: "all" (null) is never validated or expanded, and matching a request
@@ -28,9 +31,18 @@ final class TargetResolver
 {
     private SiteAccessServiceInterface $siteAccessService;
 
-    public function __construct(SiteAccessServiceInterface $siteAccessService)
-    {
+    private ConfigResolverInterface $configResolver;
+
+    private RepositoryConfigurationProvider $repositoryConfigurationProvider;
+
+    public function __construct(
+        SiteAccessServiceInterface $siteAccessService,
+        ConfigResolverInterface $configResolver,
+        RepositoryConfigurationProvider $repositoryConfigurationProvider
+    ) {
         $this->siteAccessService = $siteAccessService;
+        $this->configResolver = $configResolver;
+        $this->repositoryConfigurationProvider = $repositoryConfigurationProvider;
     }
 
     /**
@@ -129,6 +141,45 @@ final class TargetResolver
         }
 
         return array_values(array_unique($names));
+    }
+
+    /**
+     * SiteAccessService::getSiteAccessesRelation() also splits them by root location and needs one SiteAccess, so the
+     * whole map is built here, the way it does.
+     *
+     * @return array<string, string[]> SiteAccess names indexed by repository alias; repositories without a
+     *                                 SiteAccess are left out, as nothing could read their state
+     *
+     * @throws RuntimeException when the SiteAccesses cannot be listed
+     */
+    public function getSiteAccessNamesByRepository(): array
+    {
+        $defaultAlias = (string)$this->repositoryConfigurationProvider->getDefaultRepositoryAlias();
+
+        $siteAccessNamesByRepository = [];
+        foreach ($this->getSiteAccesses() as $siteAccess) {
+            $alias = $this->configResolver->getParameter('repository', 'ibexa.site_access.config', $siteAccess->name) ?: $defaultAlias;
+            $siteAccessNamesByRepository[(string)$alias][] = $siteAccess->name;
+        }
+
+        return $siteAccessNamesByRepository;
+    }
+
+    /**
+     * The SiteAccesses of the repository this process runs for.
+     *
+     * @return string[]
+     *
+     * @throws RuntimeException when the SiteAccesses cannot be listed
+     */
+    public function getSiteAccessNamesOfCurrentRepository(): array
+    {
+        return $this->getSiteAccessNamesByRepository()[$this->getCurrentRepositoryAlias()] ?? [];
+    }
+
+    public function getCurrentRepositoryAlias(): string
+    {
+        return $this->repositoryConfigurationProvider->getCurrentRepositoryAlias();
     }
 
     /**

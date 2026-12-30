@@ -36,5 +36,3 @@ services:
                 graphql: '@Ibexa\Core\MaintenanceMode\Response\GraphQlResponseRenderer'
             $fragmentPath: '%fragment.path%'
             $debug: '%kernel.debug%'
-
-    Ibexa\Core\MaintenanceMode\RepositoryResolver: ~
