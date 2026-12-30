@@ -10,6 +10,8 @@ services:
 
     Ibexa\Core\MaintenanceMode\TargetResolver: ~
 
+    Ibexa\Core\MaintenanceMode\Validator\ValidMaintenanceWindowValidator: ~
+
     Ibexa\Core\MaintenanceMode\RequestTypeResolver: ~
 
     Ibexa\Core\MaintenanceMode\Storage\SettingStorage: ~

@@ -9,10 +9,12 @@ declare(strict_types=1);
 namespace Ibexa\Core\MaintenanceMode;
 
 use DateTimeImmutable;
+use Ibexa\Core\MaintenanceMode\Validator\ValidMaintenanceWindow;
 use InvalidArgumentException;
+use Symfony\Component\Validator\Mapping\ClassMetadata;
 
 /**
- * Input for enabling maintenance mode.
+ * Input for enabling maintenance mode. Its rules are checked with the Symfony validator, see loadValidatorMetadata().
  *
  * @internal
  */
@@ -46,6 +48,14 @@ final class MaintenanceModeOptions
         $this->from = $from;
         $this->until = $until;
         $this->purge = $purge;
+    }
+
+    /**
+     * Read by the Symfony validator: PHP 7.4 has no attributes.
+     */
+    public static function loadValidatorMetadata(ClassMetadata $metadata): void
+    {
+        $metadata->addConstraint(new ValidMaintenanceWindow());
     }
 
     /**
