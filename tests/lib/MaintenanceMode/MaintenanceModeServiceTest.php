@@ -237,7 +237,11 @@ final class MaintenanceModeServiceTest extends TestCase
             new MaintenanceModeOptions(null, null, new DateTimeImmutable('2026-12-20 15:00:00+01:00')),
             false,
         ];
-        yield 'same maintenance with a purge' => [new MaintenanceModeFlag(), new MaintenanceModeOptions(null, null, null, true), true];
+        yield 'same maintenance with a purge' => [new MaintenanceModeFlag(), new MaintenanceModeOptions(null, null, null, null, true), true];
+        $secretHash = $this->createTokenManager()->hashToken('open-sesame-please');
+        yield 'same secret' => [new MaintenanceModeFlag(null, null, null, $secretHash), new MaintenanceModeOptions(null, null, null, 'open-sesame-please'), false];
+        yield 'other secret' => [new MaintenanceModeFlag(null, null, null, $secretHash), new MaintenanceModeOptions(null, null, null, 'another-secret-please'), true];
+        yield 'secret removed' => [new MaintenanceModeFlag(null, null, null, $secretHash), new MaintenanceModeOptions(), true];
         yield 'other end' => [new MaintenanceModeFlag(null, null, $until), new MaintenanceModeOptions(null, null, $until->modify('+1 hour')), true];
         yield 'other targets' => [new MaintenanceModeFlag(['site']), new MaintenanceModeOptions(['admin']), true];
     }
